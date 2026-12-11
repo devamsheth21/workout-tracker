@@ -1,0 +1,24 @@
+# wrangler.toml — workout-tracker
+# Deploy with: npx wrangler deploy
+# One-time setup first (see README.md): create the D1 database, apply
+# worker/schema.sql, fill in database_id below, and set secrets:
+#   npx wrangler secret put RESEND_API_KEY
+#   npx wrangler secret put MAIL_FROM   (a Resend-verified sender, e.g. "Workout Tracker <login@yourdomain.com>")
+
+name = "workout-tracker"
+main = "worker/worker.js"
+compatibility_date = "2026-12-01"
+
+# Static frontend in web/ is served by this same Worker. /api/* is handled
+# by worker.js; every other path falls through to these assets.
+[assets]
+directory = "./web"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "workout-tracker"
+# Fill in after: npx wrangler d1 create workout-tracker
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+ENVIRONMENT = "production"

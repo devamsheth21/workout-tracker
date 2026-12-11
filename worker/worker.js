@@ -1,0 +1,429 @@
+// worker.js — workout-tracker API (Cloudflare Worker + D1 + Static Assets).
+//
+// Auth: email magic link. Single-use tokens, 15-minute expiry. Session token
+// in an HttpOnly, Secure, SameSite=Lax cookie (30 days). The server stores
+// only token hashes + user_id + expiry. user_id is derived from the cookie
+// on every request and EVERY query is filtered by it; the browser never
+// claims an identity.
+//
+// No secrets in this repo. Email sending uses Resend (free tier) via the
+// RESEND_API_KEY secret; see README / docs/deploy.md. In dev
+// (ENVIRONMENT=dev) with no key, the magic link is logged to the console
+// instead of emailed — never enable that in production.
+//
+// Routes (all under /api): see docs/api.md. Anything else is served from
+// the static assets in web/ (Cloudflare Pages-style, via Workers Static
+// Assets: wrangler.toml [assets]).
+
+import { validatePlan } from "./validatePlan.js";
+
+const SESSION_COOKIE = "session";
+const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const MAGIC_LINK_TTL_MINUTES = 15;
+const MAGIC_LINK_RATE_LIMIT_PER_HOUR = 5;
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...extraHeaders },
+  });
+}
+
+function err(status, message, extra = {}) {
+  return json({ ok: false, error: message, ...extra }, status);
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function isoPlus(minutes) {
+  return new Date(Date.now() + minutes * 60 * 1000).toISOString();
+}
+
+async function sha256Hex(s) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function randomId() {
+  return randomToken().slice(0, 24);
+}
+
+function parseCookies(request) {
+  const out = {};
+  const header = request.headers.get("Cookie");
+  if (!header) return out;
+  for (const part of header.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+function sessionCookieHeader(raw, request, maxAgeSeconds) {
+  const secure = new URL(request.url).protocol === "https:";
+  return (
+    `${SESSION_COOKIE}=${raw}; HttpOnly; ${secure ? "Secure; " : ""}SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`
+  );
+}
+
+async function authUser(request, env) {
+  const raw = parseCookies(request)[SESSION_COOKIE];
+  if (!raw) return null;
+  const hash = await sha256Hex(raw);
+  const row = await env.DB.prepare(
+    "SELECT s.user_id AS user_id, u.email AS email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+  )
+    .bind(hash, nowIso())
+    .first();
+  return row ? { id: row.user_id, email: row.email } : null;
+}
+
+function requireAuth(user) {
+  return user ? null : err(401, "not_signed_in");
+}
+
+function isValidEmail(email) {
+  return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+function isValidDateStr(s) {
+  return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+}
+
+async function sendMagicLink(env, email, link) {
+  const from = env.MAIL_FROM;
+  const key = env.RESEND_API_KEY;
+  if (key && from) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from,
+        to: email,
+        subject: "Your workout tracker sign-in link",
+        html: `<p>Tap the link below to sign in to your workout tracker. It works once and expires in ${MAGIC_LINK_TTL_MINUTES} minutes.</p><p><a href="${link}">${link}</a></p><p>If you did not ask for this, you can ignore this email.</p>`,
+      }),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      console.error("resend send failed", res.status, text.slice(0, 500));
+      throw new Error("email_send_failed");
+    }
+    return { sent: true };
+  }
+  if (env.ENVIRONMENT === "dev") {
+    // Dev only: no email provider configured. Log the link so login can be
+    // tested locally. NEVER enable this in production.
+    console.log(`[dev] magic link for ${email}: ${link}`);
+    return { sent: false, devLink: link };
+  }
+  throw new Error("email_not_configured");
+}
+
+function badLinkPage(message) {
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
+      `<body style="font-family:system-ui,sans-serif;background:#0b0c0f;color:#cbd5e1;display:grid;place-items:center;min-height:100vh;margin:0">` +
+      `<main style="max-width:420px;padding:24px;text-align:center"><h1 style="color:#fb923c">Sign-in link problem</h1>` +
+      `<p>${message}</p><p><a href="/" style="color:#fb923c">Go back and request a new link</a></p></main></body>`,
+    { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+async function handleRequestLink(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!isValidEmail(email)) return err(400, "invalid_email");
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const countRow = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM login_tokens WHERE email = ? AND created_at > ?",
+  )
+    .bind(email, hourAgo)
+    .first();
+  if ((countRow?.n ?? 0) >= MAGIC_LINK_RATE_LIMIT_PER_HOUR) {
+    return err(429, "too_many_requests", { retry_after_seconds: 3600 });
+  }
+  // Clean up stale tokens for this email so the table stays small.
+  await env.DB.prepare("DELETE FROM login_tokens WHERE email = ? AND (used = 1 OR expires_at <= ?)")
+    .bind(email, nowIso())
+    .run();
+
+  const raw = randomToken();
+  const hash = await sha256Hex(raw);
+  await env.DB.prepare(
+    "INSERT INTO login_tokens (email, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)",
+  )
+    .bind(email, hash, isoPlus(MAGIC_LINK_TTL_MINUTES), nowIso())
+    .run();
+  const link = `${new URL(request.url).origin}/api/auth/verify?token=${raw}`;
+  try {
+    const result = await sendMagicLink(env, email, link);
+    return json({ ok: true, ...(result.devLink ? { devLink: result.devLink } : {}) });
+  } catch (e) {
+    console.error("request-link email error", e);
+    if (e.message === "email_not_configured") {
+      return err(500, "email_not_configured", {
+        message: "Email sending is not configured on this deployment yet. See README setup steps.",
+      });
+    }
+    return err(500, "email_send_failed");
+  }
+}
+
+async function handleVerify(request, env) {
+  const token = new URL(request.url).searchParams.get("token") || "";
+  if (!token) return badLinkPage("This sign-in link is missing its token. Request a new one.");
+  const hash = await sha256Hex(token);
+  const row = await env.DB.prepare(
+    "SELECT email FROM login_tokens WHERE token_hash = ? AND used = 0 AND expires_at > ?",
+  )
+    .bind(hash, nowIso())
+    .first();
+  if (!row) {
+    return badLinkPage("This link is expired, already used, or invalid. Request a new one — links work once and last 15 minutes.");
+  }
+  await env.DB.prepare("UPDATE login_tokens SET used = 1 WHERE token_hash = ?").bind(hash).run();
+  const email = row.email;
+  let user = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
+  if (!user) {
+    const id = randomId();
+    await env.DB.prepare("INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)").bind(id, email, nowIso()).run();
+    user = { id };
+  }
+  const sessionRaw = randomToken();
+  const sessionHash = await sha256Hex(sessionRaw);
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
+    .bind(sessionHash, user.id, new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString(), nowIso())
+    .run();
+  return new Response(null, {
+    status: 302,
+    headers: { Location: "/", "Set-Cookie": sessionCookieHeader(sessionRaw, request, SESSION_TTL_SECONDS) },
+  });
+}
+
+async function handleLogout(request, env) {
+  const raw = parseCookies(request)[SESSION_COOKIE];
+  if (raw) {
+    const hash = await sha256Hex(raw);
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+  }
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookieHeader("", request, 0) });
+}
+
+async function handleGetPlan(_request, env, user) {
+  const row = await env.DB.prepare("SELECT name, data_json, updated_at FROM plans WHERE user_id = ?")
+    .bind(user.id)
+    .first();
+  if (!row) return json({ ok: true, plan: null });
+  return json({ ok: true, plan: JSON.parse(row.data_json), name: row.name, updated_at: row.updated_at });
+}
+
+async function handlePostPlan(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const plan = body?.plan;
+  const dryRun = body?.dry_run === true;
+  const result = validatePlan(plan);
+  if (!result.ok) {
+    return err(400, "invalid_plan", { errors: result.errors });
+  }
+  if (dryRun) return json({ ok: true, valid: true });
+  // Atomic replace of the user's single plan. The old plan stays untouched
+  // until this point: validation passed AND the client confirmed a preview.
+  await env.DB.prepare(
+    "INSERT INTO plans (user_id, name, data_json, updated_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, data_json = excluded.data_json, updated_at = excluded.updated_at",
+  )
+    .bind(user.id, plan.name, JSON.stringify(plan), nowIso())
+    .run();
+  return json({ ok: true });
+}
+
+async function handleGetVisits(request, env, user) {
+  const params = new URL(request.url).searchParams;
+  const to = params.get("to") || new Date().toISOString().slice(0, 10);
+  const from =
+    params.get("from") ||
+    new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (!isValidDateStr(from) || !isValidDateStr(to)) return err(400, "invalid_date");
+  const { results } = await env.DB.prepare(
+    "SELECT date FROM visits WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC",
+  )
+    .bind(user.id, from, to)
+    .all();
+  return json({ ok: true, visits: results.map((r) => r.date) });
+}
+
+async function handlePostVisit(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const date = body?.date;
+  if (!isValidDateStr(date)) return err(400, "invalid_date");
+  // Idempotent: opening the same day twice logs one visit.
+  await env.DB.prepare("INSERT OR IGNORE INTO visits (user_id, date, created_at) VALUES (?, ?, ?)")
+    .bind(user.id, date, nowIso())
+    .run();
+  return json({ ok: true, date, logged: true });
+}
+
+async function handleDeleteVisit(request, env, user) {
+  const date = new URL(request.url).searchParams.get("date") || "";
+  if (!isValidDateStr(date)) return err(400, "invalid_date");
+  const res = await env.DB.prepare("DELETE FROM visits WHERE user_id = ? AND date = ?").bind(user.id, date).run();
+  return json({ ok: true, deleted: res.meta?.changes ?? 0 });
+}
+
+async function handleGetSets(request, env, user) {
+  const params = new URL(request.url).searchParams;
+  const date = params.get("date");
+  const exercise = params.get("exercise");
+  if (date) {
+    if (!isValidDateStr(date)) return err(400, "invalid_date");
+    const { results } = await env.DB.prepare(
+      "SELECT day_key, exercise, set_no, weight, reps, done FROM sets WHERE user_id = ? AND date = ? ORDER BY day_key, exercise, set_no",
+    )
+      .bind(user.id, date)
+      .all();
+    return json({ ok: true, sets: results });
+  }
+  if (exercise) {
+    const { results } = await env.DB.prepare(
+      "SELECT date, day_key, set_no, weight, reps, done FROM sets WHERE user_id = ? AND exercise = ? ORDER BY date DESC, set_no ASC LIMIT 100",
+    )
+      .bind(user.id, exercise)
+      .all();
+    return json({ ok: true, sets: results });
+  }
+  return err(400, "date_or_exercise_required");
+}
+
+async function handlePostSet(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const { date, day_key, exercise, set_no, weight, reps, done } = body ?? {};
+  if (!isValidDateStr(date)) return err(400, "invalid_date");
+  if (typeof day_key !== "string" || !day_key) return err(400, "invalid_day_key");
+  if (typeof exercise !== "string" || !exercise) return err(400, "invalid_exercise");
+  if (!Number.isInteger(set_no) || set_no < 1 || set_no > 10) return err(400, "invalid_set_no");
+  if (weight !== null && weight !== undefined && (typeof weight !== "number" || weight < 0 || weight > 2000)) {
+    return err(400, "invalid_weight");
+  }
+  if (reps !== null && reps !== undefined && (!Number.isInteger(reps) || reps < 0 || reps > 500)) {
+    return err(400, "invalid_reps");
+  }
+  await env.DB.prepare(
+    "INSERT INTO sets (user_id, date, day_key, exercise, set_no, weight, reps, done, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+      "ON CONFLICT(user_id, date, day_key, exercise, set_no) DO UPDATE SET weight = excluded.weight, reps = excluded.reps, done = excluded.done, updated_at = excluded.updated_at",
+  )
+    .bind(user.id, date, day_key, exercise, set_no, weight ?? null, reps ?? null, done ? 1 : 0, nowIso())
+    .run();
+  return json({ ok: true });
+}
+
+async function handleDeleteSet(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const { date, day_key, exercise, set_no } = body ?? {};
+  if (!isValidDateStr(date) || typeof day_key !== "string" || typeof exercise !== "string" || !Number.isInteger(set_no)) {
+    return err(400, "invalid_request");
+  }
+  const res = await env.DB.prepare(
+    "DELETE FROM sets WHERE user_id = ? AND date = ? AND day_key = ? AND exercise = ? AND set_no = ?",
+  )
+    .bind(user.id, date, day_key, exercise, set_no)
+    .run();
+  return json({ ok: true, deleted: res.meta?.changes ?? 0 });
+}
+
+async function handleStats(_request, env, user) {
+  const { results: visitRows } = await env.DB.prepare(
+    "SELECT date FROM visits WHERE user_id = ? ORDER BY date DESC",
+  )
+    .bind(user.id)
+    .all();
+  const dates = new Set(visitRows.map((r) => r.date));
+  // Streak: consecutive days ending today, or yesterday if today is not logged yet.
+  let streak = 0;
+  const cursor = new Date();
+  if (!dates.has(cursor.toISOString().slice(0, 10))) cursor.setDate(cursor.getDate() - 1);
+  while (dates.has(cursor.toISOString().slice(0, 10))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  const { results: prRows } = await env.DB.prepare(
+    "SELECT exercise, weight, reps, date FROM sets WHERE user_id = ? AND weight IS NOT NULL ORDER BY weight DESC",
+  )
+    .bind(user.id)
+    .all();
+  const prs = {};
+  for (const r of prRows) {
+    if (!prs[r.exercise]) prs[r.exercise] = { weight: r.weight, reps: r.reps, date: r.date };
+  }
+  return json({ ok: true, streak, total_visits: dates.size, prs });
+}
+
+export default {
+  async fetch(request, env, _ctx) {
+    try {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      if (!path.startsWith("/api/")) {
+        // Static frontend (web/) via Workers Static Assets.
+        if (env.ASSETS) return env.ASSETS.fetch(request);
+        return new Response("not found", { status: 404 });
+      }
+      // --- Public auth routes ---
+      if (path === "/api/auth/request-link" && request.method === "POST") return handleRequestLink(request, env);
+      if (path === "/api/auth/verify" && request.method === "GET") return handleVerify(request, env);
+      // --- Authed routes ---
+      const user = await authUser(request, env);
+      if (path === "/api/auth/logout" && request.method === "POST") return handleLogout(request, env);
+      const authErr = requireAuth(user);
+      if (authErr) return authErr;
+      if (path === "/api/auth/me" && request.method === "GET") return json({ ok: true, email: user.email });
+      if (path === "/api/me/plan" && request.method === "GET") return handleGetPlan(request, env, user);
+      if (path === "/api/me/plan" && request.method === "POST") return handlePostPlan(request, env, user);
+      if (path === "/api/me/visits" && request.method === "GET") return handleGetVisits(request, env, user);
+      if (path === "/api/me/visits" && request.method === "POST") return handlePostVisit(request, env, user);
+      if (path === "/api/me/visits" && request.method === "DELETE") return handleDeleteVisit(request, env, user);
+      if (path === "/api/me/sets" && request.method === "GET") return handleGetSets(request, env, user);
+      if (path === "/api/me/sets" && request.method === "POST") return handlePostSet(request, env, user);
+      if (path === "/api/me/sets" && request.method === "DELETE") return handleDeleteSet(request, env, user);
+      if (path === "/api/me/stats" && request.method === "GET") return handleStats(request, env, user);
+      return err(404, "not_found");
+    } catch (e) {
+      console.error("worker error", e);
+      return err(500, "internal_error");
+    }
+  },
+};

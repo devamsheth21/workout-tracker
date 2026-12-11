@@ -1,0 +1,73 @@
+-- workout-tracker D1 schema
+-- Apply once after creating the database:
+--   wrangler d1 execute workout-tracker --file=worker/schema.sql
+-- (or: npx wrangler d1 execute workout-tracker --file=worker/schema.sql)
+--
+-- Design: one shared database, every row tagged with user_id. The server
+-- derives user_id from the login cookie on every request and filters ALL
+-- queries by it; the browser never claims an identity.
+--
+-- Note: the HLD lists 5 tables. A 6th table, `sessions`, is added here on
+-- purpose: the brief requires the server to store the session token hash +
+-- user_id + expiry (revocable server-side sessions), which needs a table.
+
+CREATE TABLE IF NOT EXISTS users (
+  id         TEXT PRIMARY KEY, -- crypto-random id, never the email
+  email      TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL      -- ISO 8601 UTC
+);
+
+CREATE TABLE IF NOT EXISTS login_tokens (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  email      TEXT NOT NULL,
+  token_hash TEXT NOT NULL,     -- SHA-256 hex of the raw magic-link token
+  expires_at TEXT NOT NULL,     -- ISO 8601 UTC (15 minutes after issue)
+  used       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_tokens_hash ON login_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_login_tokens_email ON login_tokens(email, created_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,  -- SHA-256 hex of the raw session token
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,     -- ISO 8601 UTC (30 days after login)
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
+-- Single plan per person in Phase 1. The plan is one opaque data_json blob
+-- validated against the v1 schema (docs/schema.md) before every save.
+CREATE TABLE IF NOT EXISTS plans (
+  user_id    TEXT PRIMARY KEY REFERENCES users(id),
+  name       TEXT NOT NULL,
+  data_json  TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- Hybrid tracking: one row per user per day. Opening a workout day
+-- auto-logs a visit (idempotent); the 6-second Undo deletes the row.
+CREATE TABLE IF NOT EXISTS visits (
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  date       TEXT NOT NULL,     -- YYYY-MM-DD in the user's local timezone
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, date)
+);
+
+-- Per-set log. Optional logging only (charts/PRs); visits drive
+-- streak/heatmap. UNIQUE(user_id, date, day_key, exercise, set_no)
+-- makes each set idempotent; an "undo" retract deletes the row.
+CREATE TABLE IF NOT EXISTS sets (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  date       TEXT NOT NULL,     -- YYYY-MM-DD in the user's local timezone
+  day_key    TEXT NOT NULL,     -- e.g. d1..d5
+  exercise   TEXT NOT NULL,
+  set_no     INTEGER NOT NULL,
+  weight     REAL,              -- lb; NULL for bodyweight moves
+  reps       INTEGER,
+  done       INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  UNIQUE(user_id, date, day_key, exercise, set_no)
+);
+CREATE INDEX IF NOT EXISTS idx_sets_user_ex ON sets(user_id, exercise, date);

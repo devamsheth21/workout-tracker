@@ -1,0 +1,64 @@
+# API reference
+
+Base URL: the deployed Worker (same origin as the Pages site — the frontend
+calls relative `/api/*` paths). All responses are JSON with an `ok` field:
+`{ "ok": true, ... }` on success, `{ "ok": false, "error": "<code>" }` on
+failure.
+
+## Auth
+
+| Endpoint | Method | Body / query | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/auth/request-link` | POST | `{ "email": "a@b.com" }` | 200 `{ ok: true }` | Sends a magic link by email. Rate-limited: 5 requests per email per hour (429 `rate_limited`). Single-use token, 15-minute expiry. In dev mode with no email provider configured, returns `{ ok: true, devLink }` and logs the link — dev only, never production. |
+| `/api/auth/verify` | GET | `?token=<token>` | 302 redirect to `/` with `Set-Cookie: session=…` | Marks the token used, creates the user on first login, creates a 30-day session. Reused/expired/bad token → 400 `bad_token`. |
+| `/api/auth/me` | GET | — | 200 `{ ok: true, email }` | 401 when not logged in. |
+| `/api/auth/logout` | POST | — | 200 `{ ok: true }` | Deletes the server-side session and clears the cookie. |
+
+Session cookie: `session=<token>; HttpOnly; Secure (https only);
+SameSite=Lax; Path=/; Max-Age=2592000` (30 days). The server stores only the
+SHA-256 hash of the token plus `user_id` and expiry. **Every request derives
+`user_id` from the cookie; the browser never claims an identity, and every
+query is filtered by that `user_id`.**
+
+## Plans
+
+| Endpoint | Method | Body | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/me/plan` | GET | — | 200 `{ ok: true, plan: <plan> \| null, name, updated_at }` | One plan per user (Phase 1). |
+| `/api/me/plan` | POST | `{ "plan": <plan>, "dry_run": true? }` | 200 `{ ok: true, valid: true }` for dry_run; `{ ok: true }` on save | Validates server-side against the v1 schema (`docs/schema.md`). Invalid → 400 `{ ok: false, error: "plan_invalid", errors: [{ path, message }] }`. The whole plan is rejected on any error; nothing is partially saved; the current plan stays until the new one validates **and** the user confirms the preview. |
+
+## Visits (hybrid tracking)
+
+| Endpoint | Method | Body / query | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/me/visits` | GET | `?from=YYYY-MM-DD&to=YYYY-MM-DD` | 200 `{ ok: true, visits: ["2026-12-10", …] }` | Dates the user opened a workout day. |
+| `/api/me/visits` | POST | `{ "date": "YYYY-MM-DD" }` | 200 `{ ok: true, date, logged: true }` | Idempotent (`INSERT OR IGNORE`) — opening a day twice logs one visit. |
+| `/api/me/visits` | DELETE | `?date=YYYY-MM-DD` | 200 `{ ok: true, deleted: n }` | The Undo action. |
+
+## Sets (optional per-set logging)
+
+| Endpoint | Method | Body / query | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/me/sets` | GET | `?date=YYYY-MM-DD` or `?exercise=<name>` | 200 `{ ok: true, sets: […] }` | All sets for a day, or the history of one exercise (latest 100). |
+| `/api/me/sets` | POST | `{ "date", "day_key", "exercise", "set_no", "weight": lb \| null, "reps": n \| null, "done": 0/1 }` | 200 `{ ok: true }` | Upsert by (`user_id`, `date`, `day_key`, `exercise`, `set_no`). |
+| `/api/me/sets` | DELETE | `{ "date", "day_key", "exercise", "set_no" }` | 200 `{ ok: true, deleted: n }` | Retracts one logged set. |
+
+## Stats
+
+| Endpoint | Method | Success | Notes |
+| --- | --- | --- | --- |
+| `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive visit days ending today or yesterday. PRs are the max logged weight per exercise. |
+
+## Errors
+
+| Status | `error` code | Meaning |
+| --- | --- | --- |
+| 400 | `bad_request` | Malformed JSON or missing required fields. |
+| 400 | `bad_token` | Magic link token missing, used, or expired. |
+| 400 | `plan_invalid` | Plan failed schema validation (`errors` lists per-field paths). |
+| 401 | `unauthorized` | No valid session cookie. |
+| 404 | `not_found` | Unknown `/api/*` path. |
+| 405 | `method_not_allowed` | Wrong HTTP method for the endpoint. |
+| 429 | `rate_limited` | Too many magic-link requests for one email. |
+| 500 | `email_not_configured` | No email provider configured (production). |
+| 500 | `server_error` | Unexpected failure (details in the Worker log). |

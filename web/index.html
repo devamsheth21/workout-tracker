@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workout Tracker</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <h1>Workout <span>Tracker</span></h1>
+    <div class="user hidden" id="user-box">
+      <div id="user-email"></div>
+      <button id="signout-btn" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden" role="alert"></div>
+
+  <!-- Login -->
+  <section id="view-login" class="hidden" aria-label="Sign in">
+    <div class="card">
+      <h2>Sign in</h2>
+      <p class="small">Enter your email and we'll send you a sign-in link. It works once and expires in 15 minutes. No password.</p>
+      <form id="login-form">
+        <label class="small" for="login-email">Email</label>
+        <input id="login-email" type="email" required autocomplete="email" placeholder="you@example.com">
+        <p style="margin-top:12px"><button class="btn" type="submit" id="login-submit">Email me a sign-in link</button></p>
+      </form>
+      <p id="login-sent" class="hidden">Check your inbox — the link is on its way. <span id="login-dev-link" class="hidden"><br>Dev mode link: <a id="login-dev-a" href="#">open</a></span></p>
+      <p id="login-error" class="field-error hidden"></p>
+    </div>
+  </section>
+
+  <!-- No plan yet -->
+  <section id="view-setup" class="hidden" aria-label="Set up your plan">
+    <div class="card">
+      <h2>Welcome — let's set up your plan</h2>
+      <p>Start with the 5-day starter plan, or build your own from scratch. You can edit it any time.</p>
+      <p><button class="btn" id="use-starter-btn" type="button">Use the 5-Day starter plan</button></p>
+      <p><button class="btn ghost" id="build-own-btn" type="button">Build my own plan</button></p>
+    </div>
+  </section>
+
+  <!-- Tracker -->
+  <section id="view-tracker" class="hidden" aria-label="Workout tracker">
+    <div class="card">
+      <div class="stats-row">
+        <span><b id="stat-streak">–</b> day streak</span>
+        <span><b id="stat-visits">–</b> gym visits</span>
+      </div>
+      <div class="heatmap" id="heatmap" aria-label="Visit history, last 12 weeks"></div>
+      <p class="small" id="heatmap-note"></p>
+    </div>
+    <div class="daytabs" id="day-tabs" role="tablist" aria-label="Workout days"></div>
+    <div id="day-content"></div>
+    <p><button class="btn ghost" id="edit-plan-btn" type="button">Edit my plan</button></p>
+  </section>
+
+  <!-- Plan editor (P1) -->
+  <section id="view-editor" class="hidden" aria-label="Plan editor">
+    <div class="card">
+      <h2>Edit plan</h2>
+      <label class="small" for="ed-plan-name">Plan name</label>
+      <input id="ed-plan-name" type="text" maxlength="80">
+      <div class="ed-daytabs" id="ed-day-tabs" style="margin-top:12px"></div>
+      <div id="ed-day-body"></div>
+      <p style="margin-top:12px">
+        <button class="btn small" id="ed-add-day" type="button">+ Add day</button>
+        <button class="btn small danger-ghost" id="ed-del-day" type="button">Delete this day</button>
+      </p>
+      <div id="ed-errors" class="error-list hidden"><ul id="ed-errors-list"></ul></div>
+      <p>
+        <button class="btn" id="ed-save" type="button">Save plan — review first</button>
+        <button class="btn ghost" id="ed-cancel" type="button">Cancel</button>
+      </p>
+      <p class="small"><button class="linklike" id="import-toggle" type="button">Import JSON (power users)</button> — paste a plan in the v1 JSON format instead of using the form.</p>
+      <div id="import-panel" class="hidden">
+        <label class="small" for="import-text">Plan JSON</label>
+        <textarea id="import-text" spellcheck="false" placeholder='{"version": 1, "name": "My plan", "days": [...]}'></textarea>
+        <p style="margin-top:8px">
+          <input type="file" id="import-file" accept=".json,application/json" style="display:none">
+          <button class="btn small ghost" id="import-file-btn" type="button">Choose a .json file</button>
+          <button class="btn small" id="import-validate" type="button">Validate &amp; preview</button>
+        </p>
+        <p id="import-error" class="field-error hidden"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Preview before save -->
+  <section id="view-preview" class="hidden" aria-label="Preview plan">
+    <div class="card">
+      <h2>Preview — how your plan will look</h2>
+      <p class="small">Check it carefully. Nothing is saved until you confirm.</p>
+      <div class="daytabs" id="pv-day-tabs" role="tablist" aria-label="Preview days"></div>
+      <div id="pv-day-content"></div>
+      <p>
+        <button class="btn" id="pv-confirm" type="button">Confirm &amp; save plan</button>
+        <button class="btn ghost" id="pv-back" type="button">Back to editing</button>
+      </p>
+    </div>
+  </section>
+
+  <div id="toast" class="hidden" role="status"></div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

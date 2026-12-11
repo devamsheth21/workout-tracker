@@ -1,0 +1,103 @@
+# Deploy — one-time setup
+
+Everything below is done once by the account owner (Devam) in his own
+Cloudflare account. No Cloudflare resource exists yet; this repo is code
+only. Estimated time: 20–30 minutes.
+
+## Prerequisites
+
+- A Cloudflare account (sign in with a personal Google account).
+- `node` ≥ 22 and `npm`. Install Wrangler once: `npm install -g wrangler`
+  (or use `npx wrangler` from this repo).
+- A Resend account for magic-link emails (free tier: 100 emails/day,
+  3,000/month as of writing — verify current limits before launch).
+  Alternative: MailChannels (Cloudflare's email integration, no separate
+  account; see the note at the end).
+
+## 1. Create the D1 database
+
+```bash
+cd workout-tracker
+wrangler d1 create workout-tracker
+```
+
+Copy the `database_id` from the output into `worker/wrangler.toml`
+(replacing `REPLACE_WITH_D1_DATABASE_ID`).
+
+## 2. Apply the schema
+
+```bash
+wrangler d1 execute workout-tracker --file=worker/schema.sql
+```
+
+This creates the tables `users`, `login_tokens`, `sessions`, `plans`,
+`visits`, `sets`. (The HLD lists 5 tables; `sessions` is a deliberate
+addition — the server stores the session token hash + `user_id` + expiry
+so sessions are revocable server-side.)
+
+Verify:
+
+```bash
+wrangler d1 execute workout-tracker --command="SELECT name FROM sqlite_master WHERE type='table';"
+```
+
+## 3. Deploy the Worker + frontend
+
+```bash
+wrangler deploy
+```
+
+`wrangler.toml` serves `web/` as Static Assets from the same Worker, so
+one deploy ships the whole app. The Worker name is `workout-tracker`;
+the URL will be `https://workout-tracker.<your-subdomain>.workers.dev`
+(or attach a custom domain in the Cloudflare dashboard).
+
+## 4. Set the email secrets
+
+In the Resend dashboard, create an API key and verify a sending domain
+(or use Resend's onboarding sender for testing). Then:
+
+```bash
+wrangler secret put RESEND_API_KEY
+wrangler secret put MAIL_FROM   # e.g. "Workout Tracker <login@yourdomain.com>"
+```
+
+The Worker sends the magic link via the Resend API (`https://api.resend.com/emails`).
+The link is `https://<your-app>/api/auth/verify?token=<token>` and expires
+after 15 minutes; tokens are single-use.
+
+## 5. Smoke-test the live app
+
+1. Open the app URL → the sign-in screen should show.
+2. Enter your email → you should receive a magic link within a minute.
+3. Click the link → the tracker should open with the starter plan
+   (the setup screen offers "Use the 5-day starter plan").
+4. Open Day 1 → a visit is auto-logged ("Visit logged for today / Undo").
+5. Log a set → reload → the set and the streak are still there.
+6. Log in as a second email (or in a private window) → empty plan and
+   no visits: isolation confirmed.
+
+## Local development
+
+```bash
+npm test            # 36 tests: API end-to-end (fake D1), validator parity, formatting
+npx wrangler dev    # local Worker + D1; magic links are printed to the console
+                    # (ENVIRONMENT=dev, no RESEND_API_KEY) instead of emailed
+```
+
+To serve only the static frontend (no API — the app shows the "couldn't
+reach the server" banner, which is expected):
+
+```bash
+cd web && python3 -m http.server 8000
+```
+
+## MailChannels alternative (no Resend account)
+
+Cloudflare Workers can send email via MailChannels without a separate
+account: bind the `send_email` binding in `wrangler.toml` and replace the
+Resend `fetch` in `worker/worker.js` (`sendMagicLinkEmail`) with the
+MailChannels `EmailMessage` API. This is documented, not implemented —
+Resend is the default because its API is a single HTTP call and its free
+tier is enough for a small tracker. If you switch, keep the same
+`sendMagicLinkEmail(email, link)` signature so nothing else changes.
