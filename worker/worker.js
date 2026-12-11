@@ -7,7 +7,7 @@
 // claims an identity.
 //
 // No secrets in this repo. Email sending uses Resend (free tier) via the
-// RESEND_API_KEY secret; see README / docs/deploy.md. In dev
+// RESEND_API_KEY secret; see docs/deploy.md. In dev
 // (ENVIRONMENT=dev) with no key, the magic link is logged to the console
 // instead of emailed — never enable that in production.
 //
@@ -177,7 +177,7 @@ async function handleRequestLink(request, env) {
     console.error("request-link email error", e);
     if (e.message === "email_not_configured") {
       return err(500, "email_not_configured", {
-        message: "Email sending is not configured on this deployment yet. See README setup steps.",
+        message: "Email sending is not configured on this deployment yet. See docs/deploy.md setup steps.",
       });
     }
     return err(500, "email_send_failed");

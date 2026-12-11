@@ -1,6 +1,6 @@
 # wrangler.toml — workout-tracker
 # Deploy with: npx wrangler deploy
-# One-time setup first (see README.md): create the D1 database, apply
+# One-time setup first (see docs/deploy.md): create the D1 database, apply
 # worker/schema.sql, fill in database_id below, and set secrets:
 #   npx wrangler secret put RESEND_API_KEY
 #   npx wrangler secret put MAIL_FROM   (a Resend-verified sender, e.g. "Workout Tracker <login@yourdomain.com>")
