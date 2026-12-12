@@ -78,34 +78,48 @@ p { margin: 0 0 12px; }
 .wrap { max-width: 720px; margin: 0 auto; padding: 0 16px 20px; }
 
 /* ---------- header ---------- */
-header.app { padding: calc(20px + env(safe-area-inset-top)) 4px 8px; position: relative; }
+/* One alignment axis: kicker rule, FORGE, subtitle, hint and the utility
+   row all share the wrap's left edge (no extra header side padding).
+   The brand lockup shrink-wraps to FORGE; the subtitle words spread with
+   space-between so both lines share the same left AND right edges. */
+header.app { padding: calc(20px + env(safe-area-inset-top)) 0 8px; position: relative; }
 .kicker {
   display: flex; align-items: center; gap: 9px;
   font-size: .68rem; letter-spacing: .34em; text-transform: uppercase;
-  color: var(--ember2); font-weight: 700; margin-bottom: 6px;
+  color: var(--ember2); font-weight: 700; margin-bottom: 8px;
 }
-.kicker::before { content: ""; width: 26px; height: 2px; background: var(--ember); display: inline-block; }
-.brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.kicker::before { content: ""; width: 26px; height: 2px; background: var(--ember); display: inline-block; flex: none; }
 h1.brand {
+  display: inline-block;
   font-family: var(--disp); font-weight: 400; margin: 0;
   font-size: clamp(2.9rem, 15vw, 4.6rem); line-height: .86;
   letter-spacing: .01em; text-transform: uppercase;
   background: linear-gradient(180deg, #fff, #c9cfd8);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-h1.brand span {
-  display: block; font-size: clamp(1rem, 4.6vw, 1.35rem); letter-spacing: .12em;
+h1.brand .brand-sub {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: clamp(.72rem, 3.4vw, 1.05rem); line-height: 1;
+  letter-spacing: .14em; margin-top: 7px;
+}
+h1.brand .brand-sub span {
   background: linear-gradient(90deg, var(--ember), var(--amber));
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  margin-top: 2px;
 }
-header.app .user { font-size: 12px; color: var(--faint); text-align: right; padding-top: 10px; min-width: 0; }
-header.app .user div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 38vw; }
-header.app .user button { background: none; border: none; color: var(--ember2); padding: 6px 0; font-size: 13px; font-weight: 700; }
-.hint { margin-top: 12px; color: var(--faint); font-size: .76rem; line-height: 1.5; }
+.hint { margin-top: 14px; color: var(--faint); font-size: .76rem; line-height: 1.5; max-width: 56ch; }
 .hint b { color: var(--muted); }
-.unitbar { display: flex; align-items: center; gap: 10px; margin-top: 13px; }
+.header-util {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+.unitbar { display: flex; align-items: center; gap: 10px; flex: none; }
 .unitlabel { font-size: .68rem; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; font-weight: 700; }
+header.app .user {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  font-size: 12px; color: var(--faint);
+}
+header.app .user #user-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+header.app .user button { background: none; border: none; color: var(--ember2); padding: 6px 0; font-size: 13px; font-weight: 700; white-space: nowrap; flex: none; }
 .unittoggle { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 3px; }
 .unittoggle button { border: 0; background: transparent; color: var(--muted); font-family: var(--body); font-weight: 800; font-size: .76rem; padding: 8px 20px; border-radius: 8px; cursor: pointer; transition: .15s; }
 .unittoggle button:active { transform: scale(.95); }
