@@ -21,3 +21,7 @@ database_id = "f5a95551-e2d8-4a0d-a8fb-7ed9c71cf349"
 
 [vars]
 ENVIRONMENT = "production"
+# ADMIN_EMAILS (comma-separated allowlist for GET /api/admin/stats and the
+# in-app Admin screen) is set as a Worker secret, never in this repo:
+#   wrangler secret put ADMIN_EMAILS
+# Unset = no admins (fail closed). See docs/deploy.md.

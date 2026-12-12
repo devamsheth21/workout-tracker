@@ -71,6 +71,20 @@ the account owner).
 The link is `https://<your-app>/api/auth/verify?token=<token>` and expires
 after 15 minutes; tokens are single-use.
 
+## 4b. Set the admin allowlist secret
+
+The in-app Admin screen and `GET /api/admin/stats` are gated by an
+`ADMIN_EMAILS` allowlist. This repo is public, so the addresses are
+never committed — they live only in a Worker secret:
+
+```bash
+wrangler secret put ADMIN_EMAILS   # comma-separated, e.g. "you@example.com,other@example.com"
+```
+
+Unset = no admins (fail closed: `is_admin` is false for everyone and
+the stats endpoint returns 403). After setting it, sign in with an
+allowlisted email and an **Admin** button appears in the bottom bar.
+
 ## 5. Smoke-test the live app
 
 1. Open the app URL → the sign-in screen should show.

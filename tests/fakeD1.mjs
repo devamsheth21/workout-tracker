@@ -91,6 +91,112 @@ export function createFakeD1() {
           .sort((a, b) => b.weight - a.weight)
           .map(({ exercise, weight, reps, date }) => ({ exercise, weight, reps, date }));
       }
+      // --- admin stats aggregates (worker.js handleAdminStats) ---
+      const visitRows = () =>
+        [...visits].map((k) => {
+          const [user_id, date, kind] = k.split("|");
+          return { user_id, date, kind };
+        });
+      const activePairs = () => {
+        const seen = new Set();
+        const out = [];
+        for (const r of [...visitRows(), ...sets.values()]) {
+          const k = `${r.user_id}|${r.date}`;
+          if (!seen.has(k)) { seen.add(k); out.push({ user_id: r.user_id, date: r.date }); }
+        }
+        return out;
+      };
+      if (q.startsWith("SELECT (SELECT COUNT(*) FROM users) AS users")) {
+        const [now] = args;
+        return [{
+          users: usersById.size,
+          plans: plans.size,
+          visits: visits.size,
+          sets: sets.size,
+          active_sessions: [...sessions.values()].filter((s) => s.expires_at > now).length,
+        }];
+      }
+      if (q.startsWith("SELECT SUM(CASE WHEN substr(created_at")) {
+        const [today, d7] = args;
+        const days = [...usersById.values()].map((u) => u.created_at.slice(0, 10));
+        return [{
+          today: days.filter((d) => d === today).length,
+          last7: days.filter((d) => d >= d7).length,
+        }];
+      }
+      if (q.startsWith("SELECT COUNT(DISTINCT CASE WHEN date = ?")) {
+        const [today, d7, d28] = args;
+        const pairs = activePairs();
+        const uniq = (pred) => new Set(pairs.filter(pred).map((r) => r.user_id)).size;
+        return [{
+          dau: uniq((r) => r.date === today),
+          wau: uniq((r) => r.date >= d7),
+          mau: uniq((r) => r.date >= d28),
+        }];
+      }
+      if (q.startsWith("SELECT substr(created_at, 1, 10) AS date, COUNT(*) AS n FROM users")) {
+        const [since] = args;
+        const byDay = new Map();
+        for (const u of usersById.values()) {
+          const d = u.created_at.slice(0, 10);
+          if (d >= since) byDay.set(d, (byDay.get(d) || 0) + 1);
+        }
+        return [...byDay.entries()].sort().map(([date, n]) => ({ date, n }));
+      }
+      if (q.startsWith("SELECT date, SUM(CASE WHEN kind = 'gym'")) {
+        const [since] = args;
+        const byDay = new Map();
+        for (const r of visitRows()) {
+          if (r.date < since) continue;
+          const e = byDay.get(r.date) || { date: r.date, gym: 0, activity: 0 };
+          e[r.kind] += 1;
+          byDay.set(r.date, e);
+        }
+        return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date));
+      }
+      if (q.startsWith("SELECT date, COUNT(DISTINCT user_id) AS users")) {
+        const [since] = args;
+        const byDay = new Map();
+        for (const r of activePairs()) {
+          if (r.date < since) continue;
+          if (!byDay.has(r.date)) byDay.set(r.date, new Set());
+          byDay.get(r.date).add(r.user_id);
+        }
+        return [...byDay.entries()].sort().map(([date, s]) => ({ date, users: s.size }));
+      }
+      if (q.startsWith("SELECT (SELECT COUNT(*) FROM users) AS signed_up")) {
+        return [{
+          signed_up: usersById.size,
+          has_plan: plans.size,
+          logged_visit: new Set(visitRows().map((r) => r.user_id)).size,
+          logged_set: new Set([...sets.values()].map((s) => s.user_id)).size,
+        }];
+      }
+      if (q.startsWith("SELECT name, COUNT(*) AS n FROM plans GROUP BY name")) {
+        const byName = new Map();
+        for (const p of plans.values()) byName.set(p.name, (byName.get(p.name) || 0) + 1);
+        return [...byName.entries()]
+          .map(([name, n]) => ({ name, n }))
+          .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+      }
+      if (q.startsWith("SELECT u.email AS email")) {
+        const lastActive = (uid) => {
+          const dates = [
+            ...visitRows().filter((r) => r.user_id === uid).map((r) => r.date),
+            ...[...sets.values()].filter((s) => s.user_id === uid).map((s) => s.date),
+          ];
+          return dates.length ? dates.sort().at(-1) : null;
+        };
+        return [...usersById.values()]
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, 20)
+          .map((u) => ({
+            email: u.email,
+            joined: u.created_at,
+            plan_name: plans.get(u.id)?.name ?? null,
+            last_active: lastActive(u.id),
+          }));
+      }
       throw new Error("fakeD1: unhandled SELECT: " + q);
     }
 

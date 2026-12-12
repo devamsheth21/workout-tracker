@@ -171,6 +171,16 @@
     </div>
   </section>
 
+  <!-- Admin (owner only; entry point + data are gated server-side) -->
+  <section id="view-admin" class="hidden" aria-label="Admin stats">
+    <div class="kicker">FORGE · Admin</div>
+    <div class="sheet-head">
+      <h2 class="disp">How it's going</h2>
+      <button class="btn small ghost" id="admin-back" type="button">← My training</button>
+    </div>
+    <div id="admin-body"><p class="small">Loading stats…</p></div>
+  </section>
+
   <!-- Preview before save -->
   <section id="view-preview" class="hidden" aria-label="Preview plan">
     <div class="card">
@@ -195,6 +205,10 @@
   <button type="button" id="bb-coach">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
     <span>Copy for coach</span>
+  </button>
+  <button type="button" id="bb-admin" class="hidden">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    <span>Admin</span>
   </button>
 </div>
 

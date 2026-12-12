@@ -91,7 +91,7 @@ function prettyDate(dateStr) {
 
 // ---------- shell ----------
 function showOnly(id) {
-  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview"]) {
+  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
   window.scrollTo({ top: 0 });
@@ -146,9 +146,12 @@ async function boot() {
     const { status, data } = await api("/api/auth/me");
     if (status === 401) { showOnly("view-login"); return; }
     if (!data || !data.ok) throw new Error("auth check failed");
-    state.me = { email: data.email };
+    state.me = { email: data.email, is_admin: data.is_admin === true };
     $("user-email").textContent = data.email;
     $("user-box").classList.remove("hidden");
+    // Admin entry point only exists for allowlisted emails; the stats
+    // endpoint re-checks server-side regardless.
+    $("bb-admin").classList.toggle("hidden", !state.me.is_admin);
     await loadPlanAndProgress();
   } catch {
     showBanner("Couldn't reach the workout server. Check your connection and reload — your plan is safe on the server.");
@@ -1092,6 +1095,152 @@ async function copyForCoach(btn, fallbackEl) {
   }
 }
 $("bb-coach").addEventListener("click", () => copyForCoach(null, null));
+
+// ---------- admin (owner only) ----------
+// Same SPA, swapped view: bottom-bar Admin <-> "← My training" back to the
+// tracker. The button only renders for is_admin, and /api/admin/stats
+// re-checks the allowlist server-side, so this is presentation, not security.
+$("bb-admin").addEventListener("click", () => {
+  showOnly("view-admin");
+  renderAdmin();
+});
+$("admin-back").addEventListener("click", () => {
+  showOnly("view-tracker");
+  renderTracker(false);
+});
+
+function escHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function shortDay(dateStr) {
+  const d = new Date(dateStr + "T12:00:00");
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}`;
+}
+
+// 14-day bar chart, today in ember. `series` entries carry the value under
+// `field`; labels show first day, middle day, and "today".
+function adminBarsHTML(series, field, ariaLabel) {
+  const max = Math.max(1, ...series.map((d) => d[field]));
+  const W = 360, H = 132, base = 104, top = 16;
+  const slot = W / series.length;
+  const bw = 15;
+  let bars = "";
+  series.forEach((d, i) => {
+    const x = i * slot + (slot - bw) / 2;
+    const cx = x + bw / 2;
+    const v = d[field];
+    const h = (v / max) * (base - top);
+    const today = i === series.length - 1;
+    bars += `<g><title>${d.date}: ${v}</title>`;
+    if (v) {
+      bars += `<rect class="${today ? "adm-bar-today" : "adm-bar"}" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw}" height="${h.toFixed(1)}" rx="2.5"/>`;
+      bars += `<text class="wk-val" x="${cx.toFixed(1)}" y="${(base - h - 5).toFixed(1)}">${v}</text>`;
+    } else {
+      bars += `<rect class="wk-zero" x="${x.toFixed(1)}" y="${base - 2}" width="${bw}" height="2" rx="1"/>`;
+    }
+    if (i === 0 || i === 6 || today) {
+      bars += `<text class="wk-lab${today ? " now" : ""}" x="${cx.toFixed(1)}" y="${base + 17}">${today ? "today" : shortDay(d.date)}</text>`;
+    }
+    bars += `</g>`;
+  });
+  return `<svg class="wk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${ariaLabel}">` +
+    `<line class="wk-base" x1="0" y1="${base}" x2="${W}" y2="${base}"/>${bars}</svg>`;
+}
+
+// 14-day activity: stacked gym (green) + activity (blue) bars, with unique
+// active users as an ember dot line on the same scale.
+function adminActivityHTML(series) {
+  const max = Math.max(1, ...series.map((d) => Math.max(d.gym + d.activity, d.users)));
+  const W = 360, H = 132, base = 104, top = 16;
+  const slot = W / series.length;
+  const bw = 15;
+  let bars = "";
+  const pts = [];
+  series.forEach((d, i) => {
+    const x = i * slot + (slot - bw) / 2;
+    const cx = x + bw / 2;
+    const gymH = (d.gym / max) * (base - top);
+    const actH = (d.activity / max) * (base - top);
+    const today = i === series.length - 1;
+    bars += `<g><title>${d.date}: ${d.gym} gym, ${d.activity} activity, ${d.users} unique users</title>`;
+    if (!d.gym && !d.activity) {
+      bars += `<rect class="wk-zero" x="${x.toFixed(1)}" y="${base - 2}" width="${bw}" height="2" rx="1"/>`;
+    }
+    if (d.gym) bars += `<rect class="wk-gym" x="${x.toFixed(1)}" y="${(base - gymH).toFixed(1)}" width="${bw}" height="${gymH.toFixed(1)}" rx="2.5"/>`;
+    if (d.activity) bars += `<rect class="wk-act" x="${x.toFixed(1)}" y="${(base - gymH - actH).toFixed(1)}" width="${bw}" height="${actH.toFixed(1)}" rx="2.5"/>`;
+    if (i === 0 || i === 6 || today) {
+      bars += `<text class="wk-lab${today ? " now" : ""}" x="${cx.toFixed(1)}" y="${base + 17}">${today ? "today" : shortDay(d.date)}</text>`;
+    }
+    bars += `</g>`;
+    pts.push([cx, base - (d.users / max) * (base - top)]);
+  });
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const dots = pts.map(([x, y]) => `<circle class="adm-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.6"/>`).join("");
+  return `<svg class="wk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily gym and activity visits for the last 14 days, with unique active users">` +
+    `<line class="wk-base" x1="0" y1="${base}" x2="${W}" y2="${base}"/>${bars}` +
+    `<polyline class="adm-line" points="${line}"/>${dots}</svg>` +
+    `<div class="cal-legend wk-legend"><span><i class="lg gym"></i> Gym visits</span>` +
+    `<span><i class="lg act"></i> Activity visits</span>` +
+    `<span><i class="lg adm-lg-users"></i> Unique users</span></div>`;
+}
+
+function adminHBarHTML(label, n, pct, sub) {
+  return `<div class="adm-hbar"><div class="adm-hbar-top"><span>${escHtml(label)}</span>` +
+    `<b>${n}${sub ? ` <small>${escHtml(sub)}</small>` : ""}</b></div>` +
+    `<div class="adm-track"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div></div>`;
+}
+
+async function renderAdmin() {
+  const body = $("admin-body");
+  body.innerHTML = '<p class="small">Loading stats…</p>';
+  const { status, data } = await api("/api/admin/stats");
+  if (!data || !data.ok) {
+    body.innerHTML = `<div class="tele-msg">${status === 403
+      ? "This account isn't on the admin allowlist."
+      : "Couldn't load admin stats. Check your connection and tap Admin again."}</div>`;
+    return;
+  }
+  const t = data.totals;
+  const card = (n, k, sub = "") =>
+    `<div class="adm-card"><div class="adm-n">${n}</div><div class="adm-k">${k}</div>` +
+    (sub ? `<div class="adm-sub">${sub}</div>` : "") + `</div>`;
+  let html = `<div class="adm-grid">` +
+    card(t.users, "Total users", `+${data.new_users.today} today · +${data.new_users.last7} last 7d`) +
+    card(data.active.dau, "DAU", "unique active today") +
+    card(data.active.wau, "WAU", "unique active · 7 days") +
+    card(data.active.mau, "MAU", "unique active · 28 days") +
+    card(t.visits, "Visits logged") +
+    card(t.sets, "Sets recorded") +
+    card(t.active_sessions, "Active sessions") +
+    card(t.plans, "Plans saved") +
+    `</div>`;
+
+  html += `<div class="p-h">Signups · last 14 days</div><div class="card adm-panel">` +
+    adminBarsHTML(data.signups_14d, "n", "Signups per day for the last 14 days") + `</div>`;
+
+  html += `<div class="p-h">Activity · last 14 days</div><div class="card adm-panel">` +
+    adminActivityHTML(data.activity_14d) + `</div>`;
+
+  html += `<div class="p-h">Activation funnel</div><div class="card adm-panel">` +
+    data.funnel.map((s) => adminHBarHTML(s.label, s.n, s.pct, `${s.pct}%`)).join("") + `</div>`;
+
+  const maxSplit = Math.max(1, ...data.plan_split.map((p) => p.n));
+  html += `<div class="p-h">Plan split</div><div class="card adm-panel">` +
+    (data.plan_split.length
+      ? data.plan_split.map((p) => adminHBarHTML(p.name, p.n, (p.n / maxSplit) * 100)).join("")
+      : `<p class="small">No plans saved yet.</p>`) + `</div>`;
+
+  html += `<div class="p-h">Recent users</div><div class="card adm-panel">` +
+    (data.recent_users.length
+      ? data.recent_users.map((u) =>
+          `<div class="adm-user"><div class="adm-user-main"><div class="adm-user-email">${escHtml(u.email)}</div>` +
+          `<div class="adm-user-sub">${escHtml(u.plan_name || "No plan yet")}</div></div>` +
+          `<div class="adm-user-meta">joined ${shortDay(u.joined.slice(0, 10))}<br>` +
+          `${u.last_active ? `active ${shortDay(u.last_active)}` : "not active yet"}</div></div>`).join("")
+      : `<p class="small">No users yet.</p>`) + `</div>`;
+
+  body.innerHTML = html;
+}
 
 // ---------- plan editor ----------
 function blankExercise() {

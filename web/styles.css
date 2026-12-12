@@ -461,4 +461,33 @@ textarea#import-text { min-height: 150px; font-family: ui-monospace, monospace; 
 .ed-section .template-list { margin-top: 10px; }
 .import-copy { width: 100%; justify-content: center; }
 
+/* ---------- admin ---------- */
+.adm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.adm-card {
+  background: linear-gradient(180deg, var(--panel2), #12161c);
+  border: 1px solid var(--line2); border-radius: 16px; padding: 13px 14px;
+  box-shadow: var(--shadow); min-width: 0;
+}
+.adm-n { font-family: var(--disp); font-size: 2rem; line-height: 1; color: var(--ink); }
+.adm-k { font-size: .66rem; text-transform: uppercase; letter-spacing: .1em; color: var(--faint); font-weight: 800; margin-top: 6px; }
+.adm-sub { font-size: .72rem; color: var(--ember2); font-weight: 600; margin-top: 3px; }
+.adm-panel { padding-top: 12px; }
+.adm-bar { fill: var(--line2); }
+.adm-bar-today { fill: var(--ember); }
+.adm-line { fill: none; stroke: var(--amber); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.adm-dot { fill: var(--amber); }
+.cal-legend .lg.adm-lg-users { background: var(--amber); border-color: var(--amber); border-radius: 50%; width: 10px; height: 10px; }
+.adm-hbar { padding: 7px 0; }
+.adm-hbar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: .86rem; color: var(--muted); margin-bottom: 5px; }
+.adm-hbar-top b { color: var(--ink); font-family: var(--disp); font-weight: 400; font-size: 1.05rem; letter-spacing: .02em; }
+.adm-hbar-top b small { font-family: var(--body); font-size: .72rem; color: var(--ember2); font-weight: 700; }
+.adm-track { height: 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; }
+.adm-track > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ember), var(--amber)); }
+.adm-user { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.adm-user:last-child { border-bottom: 0; }
+.adm-user-main { min-width: 0; }
+.adm-user-email { font-size: .88rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-user-sub { font-size: .74rem; color: var(--muted); margin-top: 1px; }
+.adm-user-meta { flex: 0 0 auto; text-align: right; font-size: .72rem; color: var(--faint); line-height: 1.5; }
+
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

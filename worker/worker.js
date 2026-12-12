@@ -19,6 +19,7 @@
 // Assets: wrangler.toml [assets]).
 
 import { validatePlan } from "./validatePlan.js";
+import { isAdminEmail, dayStr, fillDaySeries, funnelSteps } from "./adminStats.js";
 
 const SESSION_COOKIE = "session";
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days, sliding
@@ -495,6 +496,106 @@ async function handleStats(_request, env, user) {
   return json({ ok: true, streak, total_visits: gymDates.size, total_activity_days: activityDates.size, prs });
 }
 
+// Admin stats: product-wide aggregates for the owner only. Gated by the
+// ADMIN_EMAILS allowlist (see adminStats.js); non-admins get 403 and no
+// data. "Active" on a day = a visits row OR a sets row that day. Days are
+// UTC (see dayStr). No per-user data beyond the recent-users list.
+async function handleAdminStats(_request, env, user) {
+  if (!isAdminEmail(env, user.email)) return err(403, "forbidden");
+  const today = dayStr(0);
+  const d7 = dayStr(-6);
+  const d14 = dayStr(-13);
+  const d28 = dayStr(-27);
+  const one = async (sql, ...binds) => env.DB.prepare(sql).bind(...binds).first();
+  const all = async (sql, ...binds) => (await env.DB.prepare(sql).bind(...binds).all()).results;
+
+  const totals = await one(
+    "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM plans) AS plans, " +
+      "(SELECT COUNT(*) FROM visits) AS visits, (SELECT COUNT(*) FROM sets) AS sets, " +
+      "(SELECT COUNT(*) FROM sessions WHERE expires_at > ?) AS active_sessions",
+    nowIso(),
+  );
+  const newUsers = await one(
+    "SELECT SUM(CASE WHEN substr(created_at, 1, 10) = ? THEN 1 ELSE 0 END) AS today, " +
+      "SUM(CASE WHEN substr(created_at, 1, 10) >= ? THEN 1 ELSE 0 END) AS last7 FROM users",
+    today,
+    d7,
+  );
+  const active = await one(
+    "SELECT COUNT(DISTINCT CASE WHEN date = ? THEN user_id END) AS dau, " +
+      "COUNT(DISTINCT CASE WHEN date >= ? THEN user_id END) AS wau, " +
+      "COUNT(DISTINCT CASE WHEN date >= ? THEN user_id END) AS mau " +
+      "FROM (SELECT user_id, date FROM visits UNION SELECT user_id, date FROM sets)",
+    today,
+    d7,
+    d28,
+  );
+  const signupRows = await all(
+    "SELECT substr(created_at, 1, 10) AS date, COUNT(*) AS n FROM users " +
+      "WHERE substr(created_at, 1, 10) >= ? GROUP BY date ORDER BY date ASC",
+    d14,
+  );
+  const visitRows = await all(
+    "SELECT date, SUM(CASE WHEN kind = 'gym' THEN 1 ELSE 0 END) AS gym, " +
+      "SUM(CASE WHEN kind = 'activity' THEN 1 ELSE 0 END) AS activity " +
+      "FROM visits WHERE date >= ? GROUP BY date ORDER BY date ASC",
+    d14,
+  );
+  const activeRows = await all(
+    "SELECT date, COUNT(DISTINCT user_id) AS users " +
+      "FROM (SELECT user_id, date FROM visits UNION SELECT user_id, date FROM sets) " +
+      "WHERE date >= ? GROUP BY date ORDER BY date ASC",
+    d14,
+  );
+  const funnel = await one(
+    "SELECT (SELECT COUNT(*) FROM users) AS signed_up, (SELECT COUNT(*) FROM plans) AS has_plan, " +
+      "(SELECT COUNT(DISTINCT user_id) FROM visits) AS logged_visit, " +
+      "(SELECT COUNT(DISTINCT user_id) FROM sets) AS logged_set",
+  );
+  const planSplit = await all(
+    "SELECT name, COUNT(*) AS n FROM plans GROUP BY name ORDER BY n DESC, name ASC",
+  );
+  const recentUsers = await all(
+    "SELECT u.email AS email, u.created_at AS joined, p.name AS plan_name, " +
+      "(SELECT MAX(date) FROM (SELECT date FROM visits WHERE user_id = u.id " +
+      "UNION ALL SELECT date FROM sets WHERE user_id = u.id)) AS last_active " +
+      "FROM users u LEFT JOIN plans p ON p.user_id = u.id ORDER BY u.created_at DESC LIMIT 20",
+  );
+
+  // Merge the two per-day activity queries into one dense 14-day series.
+  const usersByDate = new Map(activeRows.map((r) => [r.date, r.users]));
+  const activityMerged = visitRows.map((r) => ({ ...r, users: usersByDate.get(r.date) ?? 0 }));
+  for (const r of activeRows) {
+    if (!visitRows.some((v) => v.date === r.date)) {
+      activityMerged.push({ date: r.date, gym: 0, activity: 0, users: r.users });
+    }
+  }
+
+  return json({
+    ok: true,
+    today,
+    totals: {
+      users: totals.users,
+      plans: totals.plans,
+      visits: totals.visits,
+      sets: totals.sets,
+      active_sessions: totals.active_sessions,
+    },
+    new_users: { today: newUsers.today ?? 0, last7: newUsers.last7 ?? 0 },
+    active: { dau: active.dau, wau: active.wau, mau: active.mau },
+    signups_14d: fillDaySeries(signupRows, today, 14, ["n"]),
+    activity_14d: fillDaySeries(activityMerged, today, 14, ["gym", "activity", "users"]),
+    funnel: funnelSteps(funnel),
+    plan_split: planSplit.map((r) => ({ name: r.name, n: r.n })),
+    recent_users: recentUsers.map((r) => ({
+      email: r.email,
+      joined: r.joined,
+      plan_name: r.plan_name ?? null,
+      last_active: r.last_active ?? null,
+    })),
+  });
+}
+
 export default {
   async fetch(request, env, _ctx) {
     try {
@@ -514,7 +615,9 @@ export default {
       const authErr = requireAuth(user);
       if (authErr) return authErr;
       let response;
-      if (path === "/api/auth/me" && request.method === "GET") response = json({ ok: true, email: user.email });
+      if (path === "/api/auth/me" && request.method === "GET") {
+        response = json({ ok: true, email: user.email, is_admin: isAdminEmail(env, user.email) });
+      }
       else if (path === "/api/me/plan" && request.method === "GET") response = await handleGetPlan(request, env, user);
       else if (path === "/api/me/plan" && request.method === "POST") response = await handlePostPlan(request, env, user);
       else if (path === "/api/me/visits" && request.method === "GET") response = await handleGetVisits(request, env, user);
@@ -527,6 +630,7 @@ export default {
       else if (path === "/api/me/body-weight" && request.method === "POST") response = await handlePostBodyWeight(request, env, user);
       else if (path === "/api/me/body-weight" && request.method === "DELETE") response = await handleDeleteBodyWeight(request, env, user);
       else if (path === "/api/me/stats" && request.method === "GET") response = await handleStats(request, env, user);
+      else if (path === "/api/admin/stats" && request.method === "GET") response = await handleAdminStats(request, env, user);
       else response = err(404, "not_found");
       return maybeRenewSession(request, env, user, response);
     } catch (e) {

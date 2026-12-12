@@ -11,7 +11,7 @@ failure.
 | --- | --- | --- | --- | --- |
 | `/api/auth/request-link` | POST | `{ "email": "a@b.com" }` | 200 `{ ok: true }` | Sends a magic link by email. Rate-limited: 5 requests per email per hour (429 `rate_limited`). Single-use token, 15-minute expiry. In dev mode with no email provider configured, returns `{ ok: true, devLink }` and logs the link — dev only, never production. |
 | `/api/auth/verify` | GET | `?token=<token>` | 302 redirect to `/` with `Set-Cookie: session=…` | Marks the token used, creates the user on first login, creates a sliding 90-day session (renewed on activity). Reused/expired/bad token → 400 `bad_token`. |
-| `/api/auth/me` | GET | — | 200 `{ ok: true, email }` | 401 when not logged in. |
+| `/api/auth/me` | GET | — | 200 `{ ok: true, email, is_admin }` | 401 when not logged in. `is_admin` is true when the email is on the `ADMIN_EMAILS` allowlist. |
 | `/api/auth/logout` | POST | — | 200 `{ ok: true }` | Deletes the server-side session and clears the cookie. |
 
 Session cookie: `session=<token>; HttpOnly; Secure (https only);
@@ -56,6 +56,12 @@ query is filtered by that `user_id`.**
 | Endpoint | Method | Success | Notes |
 | --- | --- | --- | --- |
 | `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, total_activity_days, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive active days (gym or activity) ending today or yesterday. `total_visits` is gym days only. PRs are the max logged weight per exercise. |
+
+## Admin (owner only)
+
+| Endpoint | Method | Success | Notes |
+| --- | --- | --- | --- |
+| `/api/admin/stats` | GET | 200 `{ ok: true, today, totals, new_users, active: { dau, wau, mau }, signups_14d, activity_14d, funnel, plan_split, recent_users }` | Product-wide aggregates for the in-app Admin screen. Requires a session whose email is on the `ADMIN_EMAILS` allowlist (Worker secret, comma-separated, never committed to this public repo; unset = no admins, fail closed). Logged out → 401, non-admin → 403 with no data. "Active" on a day = a visits row OR a sets row that day; DAU/WAU/MAU are unique active users today / last 7 / last 28 days (UTC). `signups_14d` and `activity_14d` are dense 14-day series, oldest first. `recent_users` is the latest 20 signups with plan name and last active date. |
 
 ## Errors
 
