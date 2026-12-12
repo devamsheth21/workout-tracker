@@ -12,7 +12,7 @@ Those changes are allowed under each license and are noted per file.
 
 ## Files
 
-- `chest.png` — "Pectoralis major" diagram. Original by Chrizz
+- `chest.png` → `chest.jpg` — "Pectoralis major" diagram. Original by Chrizz
   (sv Wikipedia), 2005. Source:
   https://commons.wikimedia.org/wiki/File:Pectoralis_major.png
   License: CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
@@ -33,7 +33,7 @@ Those changes are allowed under each license and are noted per file.
   Source:
   https://commons.wikimedia.org/wiki/File:1120_Muscles_that_Move_the_Forearm.jpg
   License: CC BY 4.0. Changes: resized to 480px wide.
-- `triceps.png` — "Triceps brachii" diagram. Original by Chrizz
+- `triceps.png` → `triceps.jpg` — "Triceps brachii" diagram. Original by Chrizz
   (sv Wikipedia), 2005. Source:
   https://commons.wikimedia.org/wiki/File:Triceps_brachii.png
   License: CC BY-SA 3.0. Changes: resized to 480px wide.
@@ -43,7 +43,7 @@ Those changes are allowed under each license and are noted per file.
   https://commons.wikimedia.org/wiki/File:1105_Anterior_and_Posterior_Views_of_Muscles.jpg
   License: CC BY 4.0. Changes: cropped to the anterior (top) panel only,
   resized to 480px wide.
-- `hamstrings.png` — "Back of left lower extremity", Gray's Anatomy
+- `hamstrings.png` → `hamstrings.jpg` — "Back of left lower extremity", Gray's Anatomy
   plate 1239, Henry Vandyke Carter (1918).
   Source: https://commons.wikimedia.org/wiki/File:Gray1239.png
   License: Public domain. Changes: none (already 318px wide).

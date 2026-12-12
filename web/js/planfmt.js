@@ -1,7 +1,7 @@
 // planfmt.js — pure helpers shared by the tracker and the plan editor.
 // No DOM, no network: unit-tested in tests/planfmt.test.mjs.
 
-// One static muscle image per major group (web/assets/muscles/<group>.svg).
+// One static muscle image per major group (web/assets/muscles/<group>.jpg).
 // The first muscle listed in an exercise's `target` decides the image,
 // because the first muscle is the prime mover. Returns null when there is
 // no muscle to show (e.g. conditioning).
@@ -39,13 +39,13 @@ export function muscleImageFor(target) {
   if (!g) return null;
   // Vendored freely-licensed diagrams; see assets/muscles/ATTRIBUTION.md.
   const files = {
-    chest: "chest.png",
+    chest: "chest.jpg",
     back: "back.jpg",
     shoulders: "shoulders.jpg",
     biceps: "biceps.jpg",
-    triceps: "triceps.png",
+    triceps: "triceps.jpg",
     quads: "quads.jpg",
-    hamstrings: "hamstrings.png",
+    hamstrings: "hamstrings.jpg",
     glutes: "glutes.jpg",
     calves: "calves.jpg",
     core: "core.jpg",
