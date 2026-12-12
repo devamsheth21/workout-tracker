@@ -20,7 +20,10 @@ const EXERCISE_FIELDS = new Set([
   "demo_url",
   "target",
   "cue",
+  "beginner",
+  "alt",
 ]);
+const ALT_FIELDS = new Set(["label", "demo_url"]);
 
 function isPlainObject(v) {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -63,6 +66,26 @@ function checkInt(v, path, errors, { required = false, min = null, max = null, n
   if (max !== null && v > max) errors.push({ path, message: `must be <= ${max}` });
 }
 
+function checkDemoUrl(v, path, errors) {
+  if (v === undefined || v === null) return;
+  if (typeof v !== "string") {
+    errors.push({ path, message: "must be a string" });
+    return;
+  }
+  let ok = false;
+  try {
+    const u = new URL(v);
+    ok =
+      u.protocol === "https:" &&
+      (((u.hostname === "www.youtube.com" || u.hostname === "youtube.com") && u.pathname === "/watch" && u.searchParams.has("v")) ||
+        u.hostname === "youtu.be" ||
+        /\.(gif|mp4)$/i.test(u.pathname));
+  } catch {
+    ok = false;
+  }
+  if (!ok) errors.push({ path, message: "must be a YouTube watch URL or a direct .gif/.mp4 URL" });
+}
+
 function validateExercise(ex, path, errors) {
   if (!isPlainObject(ex)) {
     errors.push({ path, message: "must be an object" });
@@ -98,26 +121,26 @@ function validateExercise(ex, path, errors) {
   } else if (!MODES.includes(ex.mode)) {
     errors.push({ path: `${path}.mode`, message: `must be one of ${MODES.join(", ")}` });
   }
-  if (ex.demo_url !== undefined && ex.demo_url !== null) {
-    if (typeof ex.demo_url !== "string") {
-      errors.push({ path: `${path}.demo_url`, message: "must be a string" });
-    } else {
-      let ok = false;
-      try {
-        const u = new URL(ex.demo_url);
-        ok =
-          u.protocol === "https:" &&
-          (((u.hostname === "www.youtube.com" || u.hostname === "youtube.com") && u.pathname === "/watch" && u.searchParams.has("v")) ||
-            u.hostname === "youtu.be" ||
-            /\.(gif|mp4)$/i.test(u.pathname));
-      } catch {
-        ok = false;
-      }
-      if (!ok) errors.push({ path: `${path}.demo_url`, message: "must be a YouTube watch URL or a direct .gif/.mp4 URL" });
-    }
-  }
+  checkDemoUrl(ex.demo_url, `${path}.demo_url`, errors);
   checkString(ex.target, `${path}.target`, errors, { max: 80 });
   checkString(ex.cue, `${path}.cue`, errors, { max: 200 });
+  // Optional beginner starting-weight hint, shown on the exercise card.
+  checkString(ex.beginner, `${path}.beginner`, errors, { max: 120 });
+  // Optional alternate version of the exercise (e.g. smith machine instead
+  // of dumbbells), rendered inside the same card under the main demo.
+  if (ex.alt !== undefined && ex.alt !== null) {
+    if (!isPlainObject(ex.alt)) {
+      errors.push({ path: `${path}.alt`, message: "must be an object" });
+    } else {
+      checkUnknown(ex.alt, ALT_FIELDS, `${path}.alt`, errors);
+      checkString(ex.alt.label, `${path}.alt.label`, errors, { required: true, max: 60 });
+      if (ex.alt.demo_url === undefined || ex.alt.demo_url === null) {
+        errors.push({ path: `${path}.alt.demo_url`, message: "is required" });
+      } else {
+        checkDemoUrl(ex.alt.demo_url, `${path}.alt.demo_url`, errors);
+      }
+    }
+  }
 }
 
 function validateDay(day, path, errors) {

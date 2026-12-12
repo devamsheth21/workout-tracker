@@ -7,7 +7,8 @@ export function createFakeD1() {
   const tokens = []; // {email, token_hash, expires_at, used, created_at}
   const sessions = new Map(); // token_hash -> {user_id, expires_at, created_at}
   const plans = new Map(); // user_id -> {name, data_json, updated_at}
-  const visits = new Set(); // `${user_id}|${date}`
+  const visits = new Set(); // `${user_id}|${date}|${kind}`
+  const bodyWeights = new Map(); // `${user_id}|${date}` -> row
   const sets = new Map(); // `${user_id}|${date}|${day_key}|${exercise}|${set_no}` -> row
 
   const norm = (sql) => sql.replace(/\s+/g, " ").trim();
@@ -46,23 +47,27 @@ export function createFakeD1() {
         const p = plans.get(args[0]);
         return p ? [{ ...p }] : [];
       }
-      if (q.startsWith("SELECT date FROM visits WHERE user_id = ? AND date >=")) {
+      if (q.startsWith("SELECT date, kind FROM visits WHERE user_id = ? AND date >=")) {
         const [uid, from, to] = args;
         return [...visits]
           .filter((k) => k.startsWith(uid + "|"))
-          .map((k) => k.slice(uid.length + 1))
-          .filter((d) => d >= from && d <= to)
-          .sort()
-          .map((date) => ({ date }));
+          .map((k) => { const [date, kind] = k.slice(uid.length + 1).split("|"); return { date, kind }; })
+          .filter((r) => r.date >= from && r.date <= to)
+          .sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind));
       }
-      if (q.startsWith("SELECT date FROM visits WHERE user_id = ? ORDER BY date DESC")) {
+      if (q.startsWith("SELECT date, kind FROM visits WHERE user_id = ? ORDER BY date DESC")) {
         const [uid] = args;
         return [...visits]
           .filter((k) => k.startsWith(uid + "|"))
-          .map((k) => k.slice(uid.length + 1))
-          .sort()
-          .reverse()
-          .map((date) => ({ date }));
+          .map((k) => { const [date, kind] = k.slice(uid.length + 1).split("|"); return { date, kind }; })
+          .sort((a, b) => b.date.localeCompare(a.date));
+      }
+      if (q.startsWith("SELECT date, weight_lb FROM body_weights")) {
+        const [uid, from, to] = args;
+        return [...bodyWeights.values()]
+          .filter((r) => r.user_id === uid && r.date >= from && r.date <= to)
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map(({ date, weight_lb }) => ({ date, weight_lb }));
       }
       if (q.startsWith("SELECT day_key, exercise, set_no, weight, reps, done FROM sets")) {
         const [uid, date] = args;
@@ -138,15 +143,24 @@ export function createFakeD1() {
         return 1;
       }
       if (q.startsWith("INSERT OR IGNORE INTO visits")) {
-        const [user_id, date, created_at] = args;
-        const k = `${user_id}|${date}`;
+        const [user_id, date, kind] = args;
+        const k = `${user_id}|${date}|${kind}`;
         if (visits.has(k)) return 0;
         visits.add(k);
         return 1;
       }
       if (q.startsWith("DELETE FROM visits")) {
+        const [user_id, date, kind] = args;
+        return visits.delete(`${user_id}|${date}|${kind}`) ? 1 : 0;
+      }
+      if (q.startsWith("INSERT INTO body_weights")) {
+        const [user_id, date, weight_lb, updated_at] = args;
+        bodyWeights.set(`${user_id}|${date}`, { user_id, date, weight_lb, updated_at });
+        return 1;
+      }
+      if (q.startsWith("DELETE FROM body_weights")) {
         const [user_id, date] = args;
-        return visits.delete(`${user_id}|${date}`) ? 1 : 0;
+        return bodyWeights.delete(`${user_id}|${date}`) ? 1 : 0;
       }
       if (q.startsWith("INSERT INTO sets")) {
         const [user_id, date, day_key, exercise, set_no, weight, reps, done, updated_at] = args;

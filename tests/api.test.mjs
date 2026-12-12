@@ -86,7 +86,7 @@ test("rate limit: 6th magic-link request in an hour is 429", async () => {
 
 test("unauthenticated API calls are 401", async () => {
   const e = env();
-  for (const p of ["/api/me/plan", "/api/me/visits", "/api/me/sets", "/api/me/stats"]) {
+  for (const p of ["/api/me/plan", "/api/me/visits", "/api/me/sets", "/api/me/stats", "/api/me/body-weight"]) {
     const r = await call(e, p);
     assert.equal(r.status, 401, p);
   }
@@ -125,7 +125,7 @@ test("visits: idempotent log + undo; sets: upsert + retract; stats", async () =>
   const v2 = await call(e, "/api/me/visits", { method: "POST", cookie, body: { date: TODAY } });
   assert.equal(v2.status, 200);
   const list = await call(e, "/api/me/visits", { cookie });
-  assert.deepEqual(list.data.visits, [TODAY], "one visit row despite two opens");
+  assert.deepEqual(list.data.visits, [{ date: TODAY, kind: "gym" }], "one visit row despite two opens");
   const setBody = { date: TODAY, day_key: "d1", exercise: "Bench Press (rig bar + bench)", set_no: 1, weight: 40, reps: 10, done: 1 };
   const s1 = await call(e, "/api/me/sets", { method: "POST", cookie, body: setBody });
   assert.equal(s1.status, 200);
@@ -188,4 +188,52 @@ test("sliding session: activity renews expiry past half-life", async () => {
   assert.ok(setCookie && setCookie.includes("Max-Age=7776000"), `renewal cookie: ${setCookie}`);
   const remainingDays = (Date.parse(rows[0].expires_at) - Date.now()) / day;
   assert.ok(remainingDays > 89, `expiry pushed out: ${remainingDays} days`);
+});
+
+test("visits: gym and activity kinds coexist; kind validation; streak spans kinds", async () => {
+  const e = env();
+  const cookie = await signIn(e, "active@example.com");
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const g = await call(e, "/api/me/visits", { method: "POST", cookie, body: { date: TODAY } });
+  assert.equal(g.data.kind, "gym", "kind defaults to gym");
+  const a = await call(e, "/api/me/visits", { method: "POST", cookie, body: { date: TODAY, kind: "activity" } });
+  assert.equal(a.status, 200);
+  await call(e, "/api/me/visits", { method: "POST", cookie, body: { date: yesterday, kind: "activity" } });
+  const list = await call(e, "/api/me/visits", { cookie });
+  assert.equal(list.data.visits.length, 3, "gym + activity same day coexist");
+  const bad = await call(e, "/api/me/visits", { method: "POST", cookie, body: { date: TODAY, kind: "nap" } });
+  assert.equal(bad.status, 400);
+  const stats = await call(e, "/api/me/stats", { cookie });
+  assert.equal(stats.data.streak, 2, "activity day keeps the streak alive");
+  assert.equal(stats.data.total_visits, 1, "total_visits counts gym days only");
+  assert.equal(stats.data.total_activity_days, 2);
+  const delAct = await call(e, `/api/me/visits?date=${TODAY}&kind=activity`, { method: "DELETE", cookie });
+  assert.equal(delAct.data.deleted, 1);
+  const list2 = await call(e, "/api/me/visits", { cookie });
+  assert.equal(list2.data.visits.length, 2, "deleting activity leaves the gym visit");
+  const badDel = await call(e, `/api/me/visits?date=${TODAY}&kind=nap`, { method: "DELETE", cookie });
+  assert.equal(badDel.status, 400);
+});
+
+test("body weight: log, replace same day, list, delete, validation, isolation", async () => {
+  const e = env();
+  const cookie = await signIn(e, "scale@example.com");
+  const empty = await call(e, "/api/me/body-weight", { cookie });
+  assert.deepEqual(empty.data.entries, []);
+  const p1 = await call(e, "/api/me/body-weight", { method: "POST", cookie, body: { date: TODAY, weight_lb: 183.5 } });
+  assert.equal(p1.status, 200);
+  await call(e, "/api/me/body-weight", { method: "POST", cookie, body: { date: TODAY, weight_lb: 182 } });
+  const list = await call(e, "/api/me/body-weight", { cookie });
+  assert.deepEqual(list.data.entries, [{ date: TODAY, weight_lb: 182 }], "same-day log replaces");
+  for (const w of [0, -5, 2000, "heavy", null]) {
+    const bad = await call(e, "/api/me/body-weight", { method: "POST", cookie, body: { date: TODAY, weight_lb: w } });
+    assert.equal(bad.status, 400, `weight ${w} rejected`);
+  }
+  const bob = await signIn(e, "bob@example.com");
+  const bobList = await call(e, "/api/me/body-weight", { cookie: bob });
+  assert.deepEqual(bobList.data.entries, [], "user B cannot see user A body weight");
+  const del = await call(e, `/api/me/body-weight?date=${TODAY}`, { method: "DELETE", cookie });
+  assert.equal(del.data.deleted, 1);
+  const after = await call(e, "/api/me/body-weight", { cookie });
+  assert.deepEqual(after.data.entries, []);
 });

@@ -310,11 +310,11 @@ async function handleGetVisits(request, env, user) {
     new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   if (!isValidDateStr(from) || !isValidDateStr(to)) return err(400, "invalid_date");
   const { results } = await env.DB.prepare(
-    "SELECT date FROM visits WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC",
+    "SELECT date, kind FROM visits WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC, kind ASC",
   )
     .bind(user.id, from, to)
     .all();
-  return json({ ok: true, visits: results.map((r) => r.date) });
+  return json({ ok: true, visits: results.map((r) => ({ date: r.date, kind: r.kind })) });
 }
 
 async function handlePostVisit(request, env, user) {
@@ -325,18 +325,72 @@ async function handlePostVisit(request, env, user) {
     return err(400, "invalid_json");
   }
   const date = body?.date;
+  const kind = body?.kind ?? "gym";
   if (!isValidDateStr(date)) return err(400, "invalid_date");
-  // Idempotent: opening the same day twice logs one visit.
-  await env.DB.prepare("INSERT OR IGNORE INTO visits (user_id, date, created_at) VALUES (?, ?, ?)")
-    .bind(user.id, date, nowIso())
+  if (kind !== "gym" && kind !== "activity") return err(400, "invalid_kind");
+  // Idempotent per kind: opening the same day twice logs one gym visit;
+  // a gym day and an activity day can coexist on the same date.
+  await env.DB.prepare("INSERT OR IGNORE INTO visits (user_id, date, kind, created_at) VALUES (?, ?, ?, ?)")
+    .bind(user.id, date, kind, nowIso())
     .run();
-  return json({ ok: true, date, logged: true });
+  return json({ ok: true, date, kind, logged: true });
 }
 
 async function handleDeleteVisit(request, env, user) {
+  const params = new URL(request.url).searchParams;
+  const date = params.get("date") || "";
+  const kind = params.get("kind") || "gym";
+  if (!isValidDateStr(date)) return err(400, "invalid_date");
+  if (kind !== "gym" && kind !== "activity") return err(400, "invalid_kind");
+  const res = await env.DB.prepare("DELETE FROM visits WHERE user_id = ? AND date = ? AND kind = ?")
+    .bind(user.id, date, kind)
+    .run();
+  return json({ ok: true, deleted: res.meta?.changes ?? 0 });
+}
+
+async function handleGetBodyWeight(request, env, user) {
+  const params = new URL(request.url).searchParams;
+  const to = params.get("to") || new Date().toISOString().slice(0, 10);
+  const from =
+    params.get("from") ||
+    new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  if (!isValidDateStr(from) || !isValidDateStr(to)) return err(400, "invalid_date");
+  const { results } = await env.DB.prepare(
+    "SELECT date, weight_lb FROM body_weights WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date ASC",
+  )
+    .bind(user.id, from, to)
+    .all();
+  return json({ ok: true, entries: results.map((r) => ({ date: r.date, weight_lb: r.weight_lb })) });
+}
+
+async function handlePostBodyWeight(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const { date, weight_lb } = body ?? {};
+  if (!isValidDateStr(date)) return err(400, "invalid_date");
+  if (typeof weight_lb !== "number" || !Number.isFinite(weight_lb) || weight_lb <= 0 || weight_lb > 1500) {
+    return err(400, "invalid_weight");
+  }
+  // One entry per day; logging again the same day replaces it.
+  await env.DB.prepare(
+    "INSERT INTO body_weights (user_id, date, weight_lb, updated_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(user_id, date) DO UPDATE SET weight_lb = excluded.weight_lb, updated_at = excluded.updated_at",
+  )
+    .bind(user.id, date, weight_lb, nowIso())
+    .run();
+  return json({ ok: true, date, weight_lb });
+}
+
+async function handleDeleteBodyWeight(request, env, user) {
   const date = new URL(request.url).searchParams.get("date") || "";
   if (!isValidDateStr(date)) return err(400, "invalid_date");
-  const res = await env.DB.prepare("DELETE FROM visits WHERE user_id = ? AND date = ?").bind(user.id, date).run();
+  const res = await env.DB.prepare("DELETE FROM body_weights WHERE user_id = ? AND date = ?")
+    .bind(user.id, date)
+    .run();
   return json({ ok: true, deleted: res.meta?.changes ?? 0 });
 }
 
@@ -412,11 +466,15 @@ async function handleDeleteSet(request, env, user) {
 
 async function handleStats(_request, env, user) {
   const { results: visitRows } = await env.DB.prepare(
-    "SELECT date FROM visits WHERE user_id = ? ORDER BY date DESC",
+    "SELECT date, kind FROM visits WHERE user_id = ? ORDER BY date DESC",
   )
     .bind(user.id)
     .all();
+  // Streak counts any active day (gym or other activity); total_visits is
+  // gym days only.
   const dates = new Set(visitRows.map((r) => r.date));
+  const gymDates = new Set(visitRows.filter((r) => r.kind === "gym").map((r) => r.date));
+  const activityDates = new Set(visitRows.filter((r) => r.kind === "activity").map((r) => r.date));
   // Streak: consecutive days ending today, or yesterday if today is not logged yet.
   let streak = 0;
   const cursor = new Date();
@@ -434,7 +492,7 @@ async function handleStats(_request, env, user) {
   for (const r of prRows) {
     if (!prs[r.exercise]) prs[r.exercise] = { weight: r.weight, reps: r.reps, date: r.date };
   }
-  return json({ ok: true, streak, total_visits: dates.size, prs });
+  return json({ ok: true, streak, total_visits: gymDates.size, total_activity_days: activityDates.size, prs });
 }
 
 export default {
@@ -465,6 +523,9 @@ export default {
       else if (path === "/api/me/sets" && request.method === "GET") response = await handleGetSets(request, env, user);
       else if (path === "/api/me/sets" && request.method === "POST") response = await handlePostSet(request, env, user);
       else if (path === "/api/me/sets" && request.method === "DELETE") response = await handleDeleteSet(request, env, user);
+      else if (path === "/api/me/body-weight" && request.method === "GET") response = await handleGetBodyWeight(request, env, user);
+      else if (path === "/api/me/body-weight" && request.method === "POST") response = await handlePostBodyWeight(request, env, user);
+      else if (path === "/api/me/body-weight" && request.method === "DELETE") response = await handleDeleteBodyWeight(request, env, user);
       else if (path === "/api/me/stats" && request.method === "GET") response = await handleStats(request, env, user);
       else response = err(404, "not_found");
       return maybeRenewSession(request, env, user, response);

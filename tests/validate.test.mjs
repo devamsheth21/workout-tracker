@@ -42,6 +42,17 @@ const cases = [
   ["duration = 5 (too short)", mutate((p) => { p.days[0].exercises[6].duration_seconds = 5; }), false],
   ["0 exercises in a day", mutate((p) => { p.days[0].exercises = []; }), false],
   ["11 exercises in a day", mutate((p) => { const ex = p.days[0].exercises[0]; for (let i = 0; i < 5; i++) p.days[0].exercises.push({ ...ex, name: `Extra ${i}` }); }), false],
+  ["beginner hint ok", mutate((p) => { p.days[0].exercises[0].beginner = "Start light: 45–90 lb total"; }), true],
+  ["beginner hint null ok", mutate((p) => { p.days[0].exercises[0].beginner = null; }), true],
+  ["beginner hint too long", mutate((p) => { p.days[0].exercises[0].beginner = "x".repeat(121); }), false],
+  ["beginner hint not a string", mutate((p) => { p.days[0].exercises[0].beginner = 42; }), false],
+  ["alt ok", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith machine version", demo_url: "https://www.youtube.com/watch?v=VXaBbUYMfIs" }; }), true],
+  ["alt null ok", mutate((p) => { p.days[0].exercises[1].alt = null; }), true],
+  ["alt missing label", mutate((p) => { p.days[0].exercises[1].alt = { demo_url: "https://www.youtube.com/watch?v=VXaBbUYMfIs" }; }), false],
+  ["alt missing demo_url", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith machine version" }; }), false],
+  ["alt bad demo_url", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith", demo_url: "https://example.com/page" }; }), false],
+  ["alt unknown field", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith", demo_url: "https://youtu.be/VXaBbUYMfIs", sets: 3 }; }), false],
+  ["alt not an object", mutate((p) => { p.days[0].exercises[1].alt = "smith"; }), false],
 ];
 
 for (const [name, plan, expectOk] of cases) {

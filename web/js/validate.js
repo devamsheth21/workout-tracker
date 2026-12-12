@@ -43,7 +43,7 @@ export function validatePlanClient(plan) {
     day.exercises.forEach((ex, ei) => {
       const ep = `${dp}.exercises[${ei}]`;
       if (!isObj(ex)) { errors.push({ path: ep, message: "must be an object" }); return; }
-      const allowedEx = new Set(["name", "sets", "reps_min", "reps_max", "duration_seconds", "rest_seconds", "mode", "demo_url", "target", "cue"]);
+      const allowedEx = new Set(["name", "sets", "reps_min", "reps_max", "duration_seconds", "rest_seconds", "mode", "demo_url", "target", "cue", "beginner", "alt"]);
       for (const k of Object.keys(ex)) if (!allowedEx.has(k)) errors.push({ path: `${ep}.${k}`, message: "unknown field" });
       if (typeof ex.name !== "string" || !ex.name) errors.push({ path: `${ep}.name`, message: "is required" });
       else if (ex.name.length > 80) errors.push({ path: `${ep}.name`, message: "must be at most 80 characters" });
@@ -74,6 +74,28 @@ export function validatePlanClient(plan) {
       }
       if (ex.target != null && (typeof ex.target !== "string" || ex.target.length > 80)) errors.push({ path: `${ep}.target`, message: "must be at most 80 characters" });
       if (ex.cue != null && (typeof ex.cue !== "string" || ex.cue.length > 200)) errors.push({ path: `${ep}.cue`, message: "must be at most 200 characters" });
+      if (ex.beginner != null && (typeof ex.beginner !== "string" || ex.beginner.length < 1 || ex.beginner.length > 120)) errors.push({ path: `${ep}.beginner`, message: "must be 1–120 characters" });
+      if (ex.alt != null) {
+        if (!isObj(ex.alt)) {
+          errors.push({ path: `${ep}.alt`, message: "must be an object" });
+        } else {
+          for (const k of Object.keys(ex.alt)) if (!["label", "demo_url"].includes(k)) errors.push({ path: `${ep}.alt.${k}`, message: "unknown field" });
+          if (typeof ex.alt.label !== "string" || !ex.alt.label) errors.push({ path: `${ep}.alt.label`, message: "is required" });
+          else if (ex.alt.label.length > 60) errors.push({ path: `${ep}.alt.label`, message: "must be at most 60 characters" });
+          if (ex.alt.demo_url == null) {
+            errors.push({ path: `${ep}.alt.demo_url`, message: "is required" });
+          } else if (typeof ex.alt.demo_url !== "string") {
+            errors.push({ path: `${ep}.alt.demo_url`, message: "must be a string" });
+          } else {
+            let ok = false;
+            try {
+              const u = new URL(ex.alt.demo_url);
+              ok = u.protocol === "https:" && ((u.hostname.endsWith("youtube.com") && u.pathname === "/watch" && u.searchParams.has("v")) || u.hostname === "youtu.be" || /\.(gif|mp4)$/i.test(u.pathname));
+            } catch { ok = false; }
+            if (!ok) errors.push({ path: `${ep}.alt.demo_url`, message: "must be a YouTube watch URL or a direct .gif/.mp4 URL" });
+          }
+        }
+      }
     });
   });
   return { ok: errors.length === 0, errors };

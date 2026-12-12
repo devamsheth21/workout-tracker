@@ -45,12 +45,25 @@ CREATE TABLE IF NOT EXISTS plans (
   updated_at TEXT NOT NULL
 );
 
--- Hybrid tracking: one row per user per day. Opening a workout day
--- auto-logs a visit (idempotent); the 6-second Undo deletes the row.
+-- Hybrid tracking: one row per user per day per kind. Opening a workout
+-- day auto-logs a 'gym' visit (idempotent); the 6-second Undo deletes the
+-- row. 'activity' rows are non-gym active days (run, sport, hike) logged
+-- from the calendar; both kinds can coexist on the same date.
 CREATE TABLE IF NOT EXISTS visits (
   user_id    TEXT NOT NULL REFERENCES users(id),
   date       TEXT NOT NULL,     -- YYYY-MM-DD in the user's local timezone
+  kind       TEXT NOT NULL DEFAULT 'gym' CHECK (kind IN ('gym', 'activity')),
   created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, date, kind)
+);
+
+-- Body-weight log: one entry per user per day, stored in lb (the UI
+-- converts when the user prefers kg). Logging again replaces the day.
+CREATE TABLE IF NOT EXISTS body_weights (
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  date       TEXT NOT NULL,     -- YYYY-MM-DD in the user's local timezone
+  weight_lb  REAL NOT NULL,
+  updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, date)
 );
 
