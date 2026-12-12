@@ -74,8 +74,8 @@
         <li><b>Log a set</b> by typing the weight and reps, then ticking the circle. Dumbbells: log one dumbbell (per hand). Barbells: total bar + plates. Machines: the number on the pin.</li>
         <li><b>Tap the rest pill</b> after a set to start the countdown. It beeps and buzzes when it's time for the next set.</li>
         <li><b>Watch the demo</b> before a new movement, and start at the light end of the beginner range until the form feels solid.</li>
-        <li><b>Log non-gym days</b> (run, sport, hike) from the Activity button at the bottom — they count toward your streak too.</li>
-        <li><b>Check Progress</b> for your lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
+        <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
+        <li><b>Check Progress</b> for your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
       </ol>
     </details>
 
@@ -92,12 +92,34 @@
     <p class="reset-row"><button class="btn ghost" id="edit-plan-btn" type="button">Edit my plan</button></p>
   </section>
 
-  <!-- Progress -->
+  <!-- Progress: streak chips, logging calendar, weekly sessions, lifts, body weight -->
   <section id="view-progress" class="hidden" aria-label="Progress">
     <div class="sheet-head">
       <h2 class="disp">Progress</h2>
       <button class="btn small ghost" id="progress-back" type="button">← Back to workout</button>
     </div>
+    <div class="p-sum" id="progress-chips"></div>
+    <div class="p-h">Consistency</div>
+    <p class="cal-hint">Tap a day to mark it: gym → activity → clear.</p>
+    <div class="cal-head">
+      <button class="cal-nav" id="cal-prev" type="button" aria-label="Previous month">‹</button>
+      <div class="cal-title" id="cal-title"></div>
+      <button class="cal-nav" id="cal-next" type="button" aria-label="Next month">›</button>
+    </div>
+    <div class="cal-weekdays" aria-hidden="true">
+      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+    </div>
+    <div class="cal-grid" id="cal-grid"></div>
+    <div class="cal-legend">
+      <span><i class="lg gym"></i> Gym day</span>
+      <span><i class="lg act"></i> Activity day</span>
+      <span><i class="lg both"></i> Both</span>
+      <span><i class="lg rest"></i> Rest day</span>
+      <span><i class="lg today"></i> Today</span>
+    </div>
+    <p class="cal-detail" id="cal-detail"></p>
+    <div class="p-h">Sessions per week</div>
+    <div id="weekly-chart"></div>
     <div id="progress-body"><p class="small">Loading your progress…</p></div>
   </section>
 
@@ -160,12 +182,8 @@
   </section>
 </div>
 
-<!-- Bottom action bar: activity log toggle lives here, pinned to the bottom -->
+<!-- Bottom action bar, pinned to the bottom -->
 <div id="bottombar" class="bottombar hidden">
-  <button type="button" id="bb-activity" aria-haspopup="dialog">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-    <span>Activity</span>
-  </button>
   <button type="button" id="bb-progress">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
     <span>Progress</span>
@@ -176,37 +194,6 @@
   </button>
 </div>
 
-<!-- Activity calendar sheet -->
-<div id="activity-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Activity log">
-  <div class="sheet-inner">
-    <div class="sheet-grip"></div>
-    <div class="sheet-head">
-      <div>
-        <h2 class="disp">Activity log</h2>
-        <div class="sub">Tap a day to mark it: gym → activity → clear.</div>
-      </div>
-      <button class="btn small ghost" id="activity-close" type="button">Done</button>
-    </div>
-    <div class="cal-head">
-      <button class="cal-nav" id="cal-prev" type="button" aria-label="Previous month">‹</button>
-      <div class="cal-title" id="cal-title"></div>
-      <button class="cal-nav" id="cal-next" type="button" aria-label="Next month">›</button>
-    </div>
-    <div class="cal-weekdays" aria-hidden="true">
-      <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-    </div>
-    <div class="cal-grid" id="cal-grid"></div>
-    <div class="cal-legend">
-      <span><i class="lg gym"></i> Gym day</span>
-      <span><i class="lg act"></i> Activity day</span>
-      <span><i class="lg both"></i> Both</span>
-      <span><i class="lg rest"></i> Rest day</span>
-      <span><i class="lg today"></i> Today</span>
-    </div>
-    <p class="cal-detail" id="cal-detail"></p>
-    <div class="p-sum" id="cal-stats"></div>
-  </div>
-</div>
 
 <!-- Rest timer bar -->
 <div id="restbar" class="restbar hidden" role="timer" aria-live="polite">

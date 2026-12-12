@@ -22,11 +22,10 @@ make your own.
   Weights in lb or kg — your choice, remembered on your device.
 - **Rest timer built in.** Tap the rest pill (or tick a set done) and
   the countdown beeps and buzzes when it's time for the next set.
-- **Activity calendar.** The Activity button at the bottom opens a month
-  calendar: tap any day to mark it gym, activity (run, sport, hike), or
-  clear it. Activity days keep your streak alive.
-- **See your progress.** Streak, active days this week and month, a
-  consistency heatmap, per-lift charts, and a body-weight trend.
+- **Progress, all in one place.** Streak and active-day counts, a month
+  calendar you tap to mark days gym, activity (run, sport, hike), or
+  clear, sessions-per-week bars, per-lift charts, and a body-weight
+  trend. Activity days keep your streak alive.
 - **Copy for coach.** One tap copies a plain-text summary of your plan,
   recent training, lift progress, and body weight — paste it to a coach
   or any AI for feedback.

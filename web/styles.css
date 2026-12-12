@@ -305,21 +305,13 @@ button.pill.rest:active { transform: scale(.96); }
 .bottombar button:active { transform: scale(.96); }
 .bottombar button.primary { color: #fff; background: linear-gradient(180deg, var(--ember), #e6461f); box-shadow: 0 8px 20px -8px rgba(255,90,44,.8); }
 
-/* ---------- sheets ---------- */
-.sheet { position: fixed; inset: 0; z-index: 30; background: rgba(6,7,9,.72); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-.sheet-inner {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto;
-  background: var(--bg2); border-top: 1px solid var(--line2); border-radius: 22px 22px 0 0;
-  padding: 14px 18px calc(28px + env(safe-area-inset-bottom)); animation: rise .3s ease both;
-  max-width: 720px; margin: 0 auto;
-}
-.sheet-grip { width: 40px; height: 4px; border-radius: 999px; background: var(--line2); margin: 0 auto 12px; }
+/* ---------- progress head ---------- */
 .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .sheet-head h2 { font-size: 1.7rem; margin: 0 0 2px; }
-.sheet-head .sub { color: var(--faint); font-size: .78rem; }
+.cal-hint { color: var(--faint); font-size: .78rem; margin: -6px 0 2px; }
 
 /* ---------- calendar ---------- */
-.cal-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 10px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
 .cal-title { font-family: var(--disp); font-size: 1.45rem; text-transform: uppercase; letter-spacing: .03em; text-align: center; }
 .cal-title small { display: block; font-family: var(--body); font-size: .68rem; font-weight: 700; color: var(--faint); letter-spacing: .14em; margin-top: 1px; }
 .cal-nav {
@@ -362,18 +354,17 @@ button.pill.rest:active { transform: scale(.96); }
 .cal-detail b { color: var(--ink); }
 
 /* ---------- progress ---------- */
-.heat { display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; gap: 3px; }
-.heat-months { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3px; margin-bottom: 5px; }
-.heat-months span { font-size: .6rem; color: var(--faint); font-weight: 800; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: visible; }
-.heat i { width: 100%; aspect-ratio: 1; border-radius: 3px; background: var(--panel2); border: 1px solid var(--line); }
-.heat i.on { background: var(--gym); border-color: transparent; }
-.heat i.act { background: var(--act); border-color: transparent; }
-.heat i.both { background: linear-gradient(135deg, var(--gym) 50%, var(--act) 50%); border-color: transparent; }
-.heat i.today { outline: 1.5px solid var(--ink); outline-offset: 1px; }
-.heat-key { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .68rem; color: var(--faint); margin-top: 8px; line-height: 1.5; }
-.heat-key i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; background: var(--panel2); border: 1px solid var(--line); }
-.heat-key i.on { background: var(--gym); border-color: transparent; }
-.heat-key i.act { background: var(--act); border-color: transparent; }
+.wk-chart { width: 100%; height: auto; display: block; }
+.wk-base { stroke: var(--line2); stroke-width: 1; }
+.wk-gym { fill: var(--gym); }
+.wk-act { fill: var(--act); }
+.wk-zero { fill: var(--line2); }
+.wk-now-box { fill: none; stroke: var(--ember2); stroke-width: 1; stroke-dasharray: 3 3; opacity: .45; }
+.wk-val { fill: var(--muted); font-family: var(--body); font-size: 10px; font-weight: 700; text-anchor: middle; }
+.wk-lab { fill: var(--faint); font-family: var(--body); font-size: 9px; font-weight: 600; text-anchor: middle; }
+.wk-lab.now { fill: var(--ember2); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.wk-legend { margin-top: 6px; }
+.wk-note { color: var(--faint); font-weight: 500; }
 .stat-ex { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .stat-ex:last-child { border-bottom: 0; }
 .stat-name { font-weight: 700; font-size: .92rem; margin-bottom: 6px; }

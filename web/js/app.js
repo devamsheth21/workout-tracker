@@ -5,6 +5,7 @@
 // in the DB; the kg/lb toggle only changes display and input.
 
 import { validatePlanClient } from "./validate.js";
+import { weeklySessions } from "./stats.js";
 import {
   formatSetsReps,
   formatRest,
@@ -281,7 +282,9 @@ function activeDaysWithin(n) {
   const today = todayLocal();
   const from = addDays(today, -(n - 1));
   let count = 0;
-  for (const date of state.visits.keys()) if (date >= from && date <= today) count++;
+  for (const [date, kinds] of state.visits) {
+    if (kinds.size && date >= from && date <= today) count++;
+  }
   return count;
 }
 function renderStatsChips(container) {
@@ -698,23 +701,7 @@ $("rest-close").addEventListener("click", () => {
   $("restbar").classList.add("hidden");
 });
 
-// ---------- activity calendar ----------
-function openActivity() {
-  const now = new Date();
-  state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  state.calSelected = todayLocal();
-  $("activity-sheet").classList.remove("hidden");
-  renderCalendar();
-}
-function closeActivity() {
-  $("activity-sheet").classList.add("hidden");
-  renderStatsChips($("tracker-stats"));
-}
-$("bb-activity").addEventListener("click", openActivity);
-$("activity-close").addEventListener("click", closeActivity);
-$("activity-sheet").addEventListener("click", (e) => {
-  if (e.target === $("activity-sheet")) closeActivity();
-});
+// ---------- consistency calendar (on the Progress screen) ----------
 $("cal-prev").addEventListener("click", async () => {
   state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1);
   await ensureMonthLoaded(state.calMonth);
@@ -776,7 +763,6 @@ function renderCalendar() {
     if (i >= 34 && d.getMonth() !== m && d.getDay() === 0) break;
   }
   paintCalDetail();
-  renderStatsChips($("cal-stats"));
 }
 
 function paintCalDetail() {
@@ -810,6 +796,7 @@ async function cycleDay(ds) {
   }
   state.visits.set(ds, next);
   renderCalendar();
+  renderProgressSummary();
   for (const [method, kind] of ops) {
     if (method === "POST") {
       await api("/api/me/visits", { method, body: JSON.stringify({ date: ds, kind }) });
@@ -820,11 +807,17 @@ async function cycleDay(ds) {
   const { data } = await api("/api/me/stats");
   if (data && data.ok) state.stats = data;
   renderCalendar();
+  renderProgressSummary();
 }
 
 // ---------- progress ----------
 $("bb-progress").addEventListener("click", () => {
+  const now = new Date();
+  state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  state.calSelected = todayLocal();
   showOnly("view-progress");
+  renderCalendar();
+  renderProgressSummary();
   renderProgress();
 });
 $("progress-back").addEventListener("click", () => {
@@ -874,54 +867,87 @@ function liftSeries(rows) {
     .map(([date, weight]) => ({ date, weight }));
 }
 
-function heatmapHTML() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(start.getDate() - 83);
-  const dow = (start.getDay() + 6) % 7;
-  start.setDate(start.getDate() - dow); // back up to Monday
-  const todayStr = todayLocal();
-  let cells = "", n = 0;
-  const d = new Date(start);
-  while (d <= today) {
-    const ds = todayLocal(d);
-    const kinds = state.visits.get(ds) || new Set();
-    const cls = kinds.has("gym") && kinds.has("activity") ? "both"
-      : kinds.has("gym") ? "on"
-      : kinds.has("activity") ? "act" : "";
-    cells += `<i class="${cls}${ds === todayStr ? " today" : ""}" title="${ds}"></i>`;
-    d.setDate(d.getDate() + 1);
-    n++;
-  }
-  const cols = Math.ceil(n / 7);
-  let months = "", prev = -1;
-  const wd = new Date(start);
-  for (let c = 0; c < cols; c++) {
-    const m = wd.getMonth();
-    months += `<span>${m !== prev ? MONTHS_SHORT[m] : ""}</span>`;
-    prev = m;
-    wd.setDate(wd.getDate() + 7);
-  }
-  return `<div style="--cols:${cols}"><div class="heat-months">${months}</div>` +
-    `<div class="heat">${cells}</div></div>` +
-    `<div class="heat-key"><i class="on"></i> gym · <i class="act"></i> other activity · ${cols} weeks, newest on the right, ring is today</div>`;
+// Streak chips + weekly chart paint from local state, so they update the
+// instant a calendar day is tapped (no refetch, no flicker).
+function renderProgressSummary() {
+  const s = state.stats || {};
+  $("progress-chips").innerHTML = `
+    <div class="p-stat${(s.streak || 0) > 0 ? " hot" : ""}"><div class="n">${s.streak ?? "–"}</div><div class="k">Day streak</div></div>
+    <div class="p-stat"><div class="n">${activeDaysWithin(7)}<small>/7</small></div><div class="k">Active · 7 days</div></div>
+    <div class="p-stat"><div class="n">${activeDaysWithin(28)}<small>/28</small></div><div class="k">Active · 28 days</div></div>
+    <div class="p-stat"><div class="n">${s.total_visits ?? "–"}</div><div class="k">Gym visits</div></div>`;
+  $("weekly-chart").innerHTML = weeklyChartHTML();
+}
+
+// Last 12 weeks as stacked bars: gym (green) under activity (blue), total
+// on top, week-start label below, current week ringed and labelled "now".
+// Scale is honest: a full-height bar is at least 7 sessions.
+function weeklyChartHTML() {
+  const weeks = weeklySessions(state.visits, todayLocal(), 12);
+  const maxTotal = Math.max(7, ...weeks.map((w) => w.gym + w.activity));
+  const W = 360, H = 150, base = 120, top = 18;
+  const slot = W / weeks.length;
+  const bw = 17;
+  let bars = "";
+  weeks.forEach((w, i) => {
+    const x = i * slot + (slot - bw) / 2;
+    const cx = x + bw / 2;
+    const total = w.gym + w.activity;
+    const gymH = (w.gym / maxTotal) * (base - top);
+    const actH = (w.activity / maxTotal) * (base - top);
+    const current = i === weeks.length - 1;
+    const label = current ? "now" : `${+w.start.slice(5, 7)}/${+w.start.slice(8, 10)}`;
+    bars += `<g><title>Week of ${w.start}: ${w.gym} gym, ${w.activity} activity</title>`;
+    if (current) {
+      bars += `<rect class="wk-now-box" x="${i * slot + 2}" y="${top - 10}" width="${slot - 4}" height="${base - top + 10}" rx="6"/>`;
+    }
+    if (!total) {
+      bars += `<rect class="wk-zero" x="${x}" y="${base - 2}" width="${bw}" height="2" rx="1"/>`;
+    }
+    if (w.gym) {
+      bars += `<rect class="wk-gym" x="${x}" y="${(base - gymH).toFixed(1)}" width="${bw}" height="${gymH.toFixed(1)}" rx="2.5"/>`;
+    }
+    if (w.activity) {
+      bars += `<rect class="wk-act" x="${x}" y="${(base - gymH - actH).toFixed(1)}" width="${bw}" height="${actH.toFixed(1)}" rx="2.5"/>`;
+    }
+    if (total) {
+      bars += `<text class="wk-val" x="${cx}" y="${(base - gymH - actH - 5).toFixed(1)}">${total}</text>`;
+    }
+    bars += `<text class="wk-lab${current ? " now" : ""}" x="${cx}" y="${base + 17}">${label}</text></g>`;
+  });
+  return `<svg class="wk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sessions per week for the last 12 weeks, gym and activity stacked">` +
+    `<line class="wk-base" x1="0" y1="${base}" x2="${W}" y2="${base}"/>${bars}</svg>` +
+    `<div class="cal-legend wk-legend"><span><i class="lg gym"></i> Gym</span>` +
+    `<span><i class="lg act"></i> Activity</span>` +
+    `<span class="wk-note">stacked sessions · weeks start Monday</span></div>`;
 }
 
 async function renderProgress() {
   const body = $("progress-body");
   body.innerHTML = '<p class="small">Loading your progress…</p>';
   const { lifts, body: bodyEntries } = await loadProgressData();
-  const s = state.stats || {};
   const u = unit();
   let html = "";
-  html += `<div class="p-sum">
-    <div class="p-stat${(s.streak || 0) > 0 ? " hot" : ""}"><div class="n">${s.streak ?? "–"}</div><div class="k">Day streak</div></div>
-    <div class="p-stat"><div class="n">${activeDaysWithin(7)}<small>/7</small></div><div class="k">Active · 7 days</div></div>
-    <div class="p-stat"><div class="n">${activeDaysWithin(28)}<small>/28</small></div><div class="k">Active · 28 days</div></div>
-    <div class="p-stat"><div class="n">${s.total_visits ?? "–"}</div><div class="k">Gym visits</div></div>
-  </div>`;
-  html += `<div class="p-h">Consistency</div>${heatmapHTML()}`;
+
+  // Lifts
+  html += `<div class="p-h">Lifts</div>`;
+  const liftRows = [...lifts.entries()]
+    .map(([name, rows]) => ({ name, series: liftSeries(rows), rows }))
+    .filter((x) => x.series.length)
+    .sort((a, b) => b.series.length - a.series.length);
+  if (!liftRows.length) {
+    html += `<div class="tele-msg">No weights logged yet. Log a set with a weight on any exercise and it'll chart here.</div>`;
+  } else {
+    for (const { name, series } of liftRows) {
+      const vals = series.map((p) => lbToDisp(p.weight));
+      const last = series[series.length - 1];
+      const best = Math.max(...series.map((p) => p.weight));
+      const pr = series.length > 1 && last.weight >= best ? '<span class="pr-badge">PR</span>' : "";
+      html += `<div class="stat-ex"><div class="stat-name">${name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}${pr}</div>` +
+        `<div class="stat-row">${sparkline(vals)}` +
+        `<div class="stat-meta">last <b>${fmtWeight(last.weight)}</b>${u} · best ${fmtWeight(best)}${u} · ${series.length}×</div></div></div>`;
+    }
+  }
 
   // Body weight
   html += `<div class="p-h">Body weight</div>
@@ -944,25 +970,6 @@ async function renderProgress() {
     html += `<p class="small" style="margin-top:10px">No body-weight entries yet. Log one a few times a week and the trend shows here.</p>`;
   }
 
-  // Lifts
-  html += `<div class="p-h">Lifts</div>`;
-  const liftRows = [...lifts.entries()]
-    .map(([name, rows]) => ({ name, series: liftSeries(rows), rows }))
-    .filter((x) => x.series.length)
-    .sort((a, b) => b.series.length - a.series.length);
-  if (!liftRows.length) {
-    html += `<div class="tele-msg">No weights logged yet. Log a set with a weight on any exercise and it'll chart here.</div>`;
-  } else {
-    for (const { name, series } of liftRows) {
-      const vals = series.map((p) => lbToDisp(p.weight));
-      const last = series[series.length - 1];
-      const best = Math.max(...series.map((p) => p.weight));
-      const pr = series.length > 1 && last.weight >= best ? '<span class="pr-badge">PR</span>' : "";
-      html += `<div class="stat-ex"><div class="stat-name">${name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}${pr}</div>` +
-        `<div class="stat-row">${sparkline(vals)}` +
-        `<div class="stat-meta">last <b>${fmtWeight(last.weight)}</b>${u} · best ${fmtWeight(best)}${u} · ${series.length}×</div></div></div>`;
-    }
-  }
   html += `<div style="margin-top:18px"><button class="btn primary" type="button" id="coach-copy">📋 Copy for coach</button></div>
     <div id="coach-fallback"></div>`;
   body.innerHTML = html;
