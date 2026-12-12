@@ -4,7 +4,8 @@ Track your workouts with your own plan. Sign in with your email — no
 password, no account to remember — and get a 5-day starter plan you can
 make your own.
 
-**Status:** the code is ready, but there's no live site yet.
+**Status:** live at https://tracker.devamsheth.workers.dev
+(sign-in emails are being set up).
 
 ## What you can do
 
