@@ -45,6 +45,17 @@
 
   <div id="banner" class="banner hidden" role="alert"></div>
 
+  <!-- Add to Home Screen hint (phones only, until dismissed/installed) -->
+  <div id="install-hint" class="install-hint hidden">
+    <img class="install-icon" src="icon-192.png" alt="" width="44" height="44">
+    <div class="install-body">
+      <div class="install-title">Use FORGE like an app</div>
+      <div class="install-steps" id="install-steps"></div>
+      <button class="btn primary small hidden" id="install-btn" type="button">Install</button>
+    </div>
+    <button class="install-close" id="install-close" type="button" aria-label="Dismiss">✕</button>
+  </div>
+
   <!-- Login -->
   <section id="view-login" class="hidden" aria-label="Sign in">
     <div class="card">
@@ -79,6 +90,7 @@
     <details class="guide card" id="howto">
       <summary>How to use FORGE</summary>
       <ol class="steps">
+        <li><b>Add FORGE to your home screen</b> so it opens like an app: on iPhone tap Share → Add to Home Screen; on Android tap the ⋮ menu → Install app.</li>
         <li><b>Open today's day</b> when you get to the gym — that alone logs your visit and keeps your streak alive. Set logging is optional.</li>
         <li><b>Log a set</b> by typing the weight and reps, then ticking the circle. Dumbbells: log one dumbbell (per hand). Barbells: total bar + plates. Machines: the number on the pin.</li>
         <li><b>Tap the rest pill</b> after a set to start the countdown. It beeps and buzzes when it's time for the next set.</li>

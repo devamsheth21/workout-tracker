@@ -6,6 +6,7 @@
 
 import { validatePlanClient } from "./validate.js";
 import { weeklySessions } from "./stats.js";
+import { detectPlatform, installSteps, shouldShowInstallHint } from "./install.js";
 import {
   formatSetsReps,
   formatRest,
@@ -138,8 +139,44 @@ function el(tag, className, text) {
   return n;
 }
 
+// ---------- install hint ----------
+// Phones only, browser only, until dismissed. Sits above every view so
+// new users see it on the login screen and signed-in users keep seeing
+// it until they install or dismiss.
+let deferredInstallPrompt = null;
+function initInstallHint() {
+  const standalone =
+    window.matchMedia("(display-mode: standalone)").matches ||
+    window.navigator.standalone === true;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem("forge_install_dismissed") === "1"; } catch { /* private mode */ }
+  const platform = detectPlatform(navigator.userAgent, navigator.maxTouchPoints || 0);
+  if (!shouldShowInstallHint({ platform, standalone, dismissed })) return;
+  $("install-steps").textContent = installSteps(platform);
+  $("install-hint").classList.remove("hidden");
+  $("install-close").addEventListener("click", () => {
+    try { localStorage.setItem("forge_install_dismissed", "1"); } catch { /* private mode */ }
+    $("install-hint").classList.add("hidden");
+  });
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    $("install-steps").textContent = "One tap and FORGE lives on your home screen, full-screen like a native app.";
+    $("install-btn").classList.remove("hidden");
+  });
+  $("install-btn").addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (outcome === "accepted") $("install-hint").classList.add("hidden");
+  });
+  window.addEventListener("appinstalled", () => $("install-hint").classList.add("hidden"));
+}
+
 // ---------- auth ----------
 async function boot() {
+  initInstallHint();
   paintUnitToggle();
   renderTemplateList();
   try {

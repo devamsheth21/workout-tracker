@@ -491,3 +491,21 @@ textarea#import-text { min-height: 150px; font-family: ui-monospace, monospace; 
 .adm-user-meta { flex: 0 0 auto; text-align: right; font-size: .72rem; color: var(--faint); line-height: 1.5; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+/* ---------- install hint ---------- */
+.install-hint {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line2); border-left: 3px solid var(--ember);
+  border-radius: 14px; padding: 12px 14px; margin: 4px 0 14px;
+}
+.install-hint.hidden { display: none; }
+.install-icon { border-radius: 10px; flex: none; }
+.install-body { flex: 1; min-width: 0; }
+.install-title { font-weight: 800; font-size: .92rem; }
+.install-steps { color: var(--muted, #9aa3b2); font-size: .82rem; line-height: 1.45; margin-top: 2px; }
+.install-body .btn { margin-top: 9px; }
+.install-close {
+  background: none; border: none; color: var(--faint, #7c8594);
+  font-size: 15px; padding: 4px 2px; cursor: pointer; flex: none;
+}
