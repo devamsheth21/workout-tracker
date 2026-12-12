@@ -10,12 +10,12 @@ failure.
 | Endpoint | Method | Body / query | Success | Notes |
 | --- | --- | --- | --- | --- |
 | `/api/auth/request-link` | POST | `{ "email": "a@b.com" }` | 200 `{ ok: true }` | Sends a magic link by email. Rate-limited: 5 requests per email per hour (429 `rate_limited`). Single-use token, 15-minute expiry. In dev mode with no email provider configured, returns `{ ok: true, devLink }` and logs the link — dev only, never production. |
-| `/api/auth/verify` | GET | `?token=<token>` | 302 redirect to `/` with `Set-Cookie: session=…` | Marks the token used, creates the user on first login, creates a 30-day session. Reused/expired/bad token → 400 `bad_token`. |
+| `/api/auth/verify` | GET | `?token=<token>` | 302 redirect to `/` with `Set-Cookie: session=…` | Marks the token used, creates the user on first login, creates a sliding 90-day session (renewed on activity). Reused/expired/bad token → 400 `bad_token`. |
 | `/api/auth/me` | GET | — | 200 `{ ok: true, email }` | 401 when not logged in. |
 | `/api/auth/logout` | POST | — | 200 `{ ok: true }` | Deletes the server-side session and clears the cookie. |
 
 Session cookie: `session=<token>; HttpOnly; Secure (https only);
-SameSite=Lax; Path=/; Max-Age=2592000` (30 days). The server stores only the
+SameSite=Lax; Path=/; Max-Age=7776000` (90 days, sliding: renewed on activity past half-life, so active users stay signed in until logout). The server stores only the
 SHA-256 hash of the token plus `user_id` and expiry. **Every request derives
 `user_id` from the cookie; the browser never claims an identity, and every
 query is filtered by that `user_id`.**
@@ -31,9 +31,9 @@ query is filtered by that `user_id`.**
 
 | Endpoint | Method | Body / query | Success | Notes |
 | --- | --- | --- | --- | --- |
-| `/api/me/visits` | GET | `?from=YYYY-MM-DD&to=YYYY-MM-DD` | 200 `{ ok: true, visits: ["2026-12-10", …] }` | Dates the user opened a workout day. |
-| `/api/me/visits` | POST | `{ "date": "YYYY-MM-DD" }` | 200 `{ ok: true, date, logged: true }` | Idempotent (`INSERT OR IGNORE`) — opening a day twice logs one visit. |
-| `/api/me/visits` | DELETE | `?date=YYYY-MM-DD` | 200 `{ ok: true, deleted: n }` | The Undo action. |
+| `/api/me/visits` | GET | `?from=YYYY-MM-DD&to=YYYY-MM-DD` | 200 `{ ok: true, visits: [{ date, kind }, …] }` | Active days in range. `kind` is `"gym"` (opened a workout day) or `"activity"` (non-gym active day from the calendar). Both kinds can exist on one date. |
+| `/api/me/visits` | POST | `{ "date": "YYYY-MM-DD", "kind": "gym" \| "activity" }` | 200 `{ ok: true, date, kind, logged: true }` | `kind` defaults to `"gym"`. Idempotent per kind (`INSERT OR IGNORE`). Bad kind → 400 `invalid_kind`. |
+| `/api/me/visits` | DELETE | `?date=YYYY-MM-DD&kind=gym\|activity` | 200 `{ ok: true, deleted: n }` | `kind` defaults to `"gym"`. The Undo action and calendar clear. |
 
 ## Sets (optional per-set logging)
 
@@ -43,11 +43,19 @@ query is filtered by that `user_id`.**
 | `/api/me/sets` | POST | `{ "date", "day_key", "exercise", "set_no", "weight": lb \| null, "reps": n \| null, "done": 0/1 }` | 200 `{ ok: true }` | Upsert by (`user_id`, `date`, `day_key`, `exercise`, `set_no`). |
 | `/api/me/sets` | DELETE | `{ "date", "day_key", "exercise", "set_no" }` | 200 `{ ok: true, deleted: n }` | Retracts one logged set. |
 
+## Body weight
+
+| Endpoint | Method | Body / query | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/me/body-weight` | GET | `?from=YYYY-MM-DD&to=YYYY-MM-DD` | 200 `{ ok: true, entries: [{ date, weight_lb }, …] }` | Ascending by date. Defaults to the last 365 days. Stored in lb; the UI converts for kg users. |
+| `/api/me/body-weight` | POST | `{ "date": "YYYY-MM-DD", "weight_lb": n }` | 200 `{ ok: true, date, weight_lb }` | One entry per day; re-logging a day replaces it. `weight_lb` must be a number in (0, 1500], else 400 `invalid_weight`. |
+| `/api/me/body-weight` | DELETE | `?date=YYYY-MM-DD` | 200 `{ ok: true, deleted: n }` | Removes that day's entry. |
+
 ## Stats
 
 | Endpoint | Method | Success | Notes |
 | --- | --- | --- | --- |
-| `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive visit days ending today or yesterday. PRs are the max logged weight per exercise. |
+| `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, total_activity_days, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive active days (gym or activity) ending today or yesterday. `total_visits` is gym days only. PRs are the max logged weight per exercise. |
 
 ## Errors
 

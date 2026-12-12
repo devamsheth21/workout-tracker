@@ -46,6 +46,8 @@ Unknown day fields are rejected.
 | `demo_url` | string \| null | Optional. Full `https://` YouTube watch / `youtu.be` URL, or a direct `.gif` / `.mp4` URL. |
 | `target` | string \| null | Optional, ≤80 chars. Muscle(s) trained, e.g. `"Chest, front delts, triceps"`. Drives the muscle diagram shown on the card. |
 | `cue` | string \| null | Optional, ≤200 chars. Short form cue shown on the card. |
+| `beginner` | string \| null | Optional, ≤120 chars. Beginner starting-weight hint shown on the card, e.g. `"Start light: 45–90 lb total (20–40 kg)"`. |
+| `alt` | object \| null | Optional alternate version of the exercise shown inside the same card: `{ "label": "Smith machine version", "demo_url": "https://…" }`. `label` required ≤60 chars; `demo_url` required, same URL rules as `demo_url`. No other fields. |
 
 Unknown exercise fields are rejected.
 

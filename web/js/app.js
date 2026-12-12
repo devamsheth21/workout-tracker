@@ -1,14 +1,13 @@
-// app.js — workout-tracker frontend (vanilla JS, no build step).
+// app.js — FORGE frontend (vanilla JS, no build step).
 // Talks only to this Worker's /api/* routes (same origin). The server is
 // the source of truth: plan validation happens server-side (dry_run first,
-// then save after the user confirms the preview). The client validator
-// (js/validate.js) only gives inline feedback while editing.
+// then save after the user confirms the preview). Weights are stored in lb
+// in the DB; the kg/lb toggle only changes display and input.
 
 import { validatePlanClient } from "./validate.js";
 import {
   formatSetsReps,
   formatRest,
-  formatDuration,
   modeLabel,
   muscleImageFor,
   muscleGroupFor,
@@ -17,39 +16,89 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const REST_PRESETS = [45, 60, 90, 120];
+const KG_PER_LB = 0.45359237;
+const TEMPLATES = [
+  { id: "5", file: "/starter-plan.json", days: "5", name: "5-Day Split", sub: "Push · legs · cardio · pull · legs" },
+  { id: "4", file: "/plan-4day.json", days: "4", name: "4-Day Split", sub: "2 upper · lower · cardio + core" },
+  { id: "3", file: "/plan-3day.json", days: "3", name: "3-Day Split", sub: "Upper · lower · full body (+ sport days)" },
+  { id: "2", file: "/plan-2day.json", days: "2", name: "2-Day Split", sub: "Full body A/B (+ sport days)" },
+];
 
 const state = {
   me: null,
-  plan: null, // current saved plan (v1 schema) or null
-  visits: new Set(),
+  plan: null,
+  visits: new Map(), // date -> Set of kinds ("gym" | "activity")
   stats: null,
   dayKey: null,
   todaySets: new Map(), // "exercise|set_no" -> {weight, reps, done}
-  editor: null, // { draft, dayKey }
+  editor: null,
   previewPlan: null,
-  apiDown: false,
+  previewDayKey: null,
+  calMonth: null, // Date at first of displayed month
+  calSelected: null,
+  progressCache: null, // { lifts: Map name -> rows, body: entries }
 };
 
+// ---------- units ----------
+function unit() {
+  try { return localStorage.getItem("forge_unit") === "kg" ? "kg" : "lb"; } catch { return "lb"; }
+}
+function setUnit(u) {
+  try { localStorage.setItem("forge_unit", u); } catch { /* private mode */ }
+  paintUnitToggle();
+}
+function lbToDisp(lb) { return unit() === "kg" ? lb * KG_PER_LB : lb; }
+function dispToLb(v) { return unit() === "kg" ? v / KG_PER_LB : v; }
+function fmtWeight(lb) {
+  if (lb == null) return "–";
+  return String(Math.round(lbToDisp(lb) * 10) / 10).replace(/\.0$/, "");
+}
+function paintUnitToggle() {
+  document.querySelectorAll("#unittoggle button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.u === unit());
+  });
+}
+$("unittoggle").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-u]");
+  if (!b || b.dataset.u === unit()) return;
+  setUnit(b.dataset.u);
+  // Re-render whatever is showing so every weight converts.
+  if (state.plan && !$("view-tracker").classList.contains("hidden")) renderTracker(false);
+  if (!$("view-progress").classList.contains("hidden")) renderProgress();
+});
+
+// ---------- dates ----------
 function todayLocal(d = new Date()) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
 }
+function addDays(dateStr, n) {
+  const d = new Date(dateStr + "T12:00:00");
+  d.setDate(d.getDate() + n);
+  return todayLocal(d);
+}
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTHS_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const WEEKDAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function prettyDate(dateStr) {
+  const d = new Date(dateStr + "T12:00:00");
+  return `${WEEKDAYS[d.getDay()]}, ${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
 
+// ---------- shell ----------
 function showOnly(id) {
-  for (const v of ["view-login", "view-setup", "view-tracker", "view-editor", "view-preview"]) {
+  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
   window.scrollTo({ top: 0 });
 }
-
 function showBanner(msg) {
   const b = $("banner");
   b.textContent = msg;
   b.classList.remove("hidden");
 }
-
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     credentials: "same-origin",
@@ -57,14 +106,9 @@ async function api(path, opts = {}) {
     ...opts,
   });
   let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
+  try { data = await res.json(); } catch { data = null; }
   return { status: res.status, ok: res.ok, data };
 }
-
 let toastTimer = null;
 function showToast(message, actionLabel, onAction, ms = 6000) {
   const t = $("toast");
@@ -74,10 +118,7 @@ function showToast(message, actionLabel, onAction, ms = 6000) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = actionLabel;
-    btn.onclick = () => {
-      hideToast();
-      onAction && onAction();
-    };
+    btn.onclick = () => { hideToast(); onAction && onAction(); };
     t.append(btn);
   }
   t.classList.remove("hidden");
@@ -88,42 +129,59 @@ function hideToast() {
   $("toast").classList.add("hidden");
   clearTimeout(toastTimer);
 }
+function el(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text != null) n.textContent = text;
+  return n;
+}
 
-// ---------- Auth ----------
-
+// ---------- auth ----------
 async function boot() {
+  paintUnitToggle();
+  renderTemplateList();
   try {
     const { status, data } = await api("/api/auth/me");
-    if (status === 401) {
-      showOnly("view-login");
-      return;
-    }
+    if (status === 401) { showOnly("view-login"); return; }
     if (!data || !data.ok) throw new Error("auth check failed");
     state.me = { email: data.email };
     $("user-email").textContent = data.email;
     $("user-box").classList.remove("hidden");
     await loadPlanAndProgress();
-  } catch (e) {
-    state.apiDown = true;
+  } catch {
     showBanner("Couldn't reach the workout server. Check your connection and reload — your plan is safe on the server.");
     showOnly("view-login");
   }
+}
+
+function mergeVisits(rows) {
+  for (const r of rows || []) {
+    if (!state.visits.has(r.date)) state.visits.set(r.date, new Set());
+    state.visits.get(r.date).add(r.kind);
+  }
+}
+async function fetchVisits(from, to) {
+  const { data } = await api(`/api/me/visits?from=${from}&to=${to}`);
+  if (data && data.ok) mergeVisits(data.visits);
+  return data;
 }
 
 async function loadPlanAndProgress() {
   const [planRes, statsRes] = await Promise.all([api("/api/me/plan"), api("/api/me/stats")]);
   state.plan = planRes.data && planRes.data.ok ? planRes.data.plan : null;
   state.stats = statsRes.data && statsRes.data.ok ? statsRes.data : null;
-  const to = todayLocal();
-  const from = new Date(Date.now() - 84 * 24 * 60 * 60 * 1000);
-  const visitsRes = await api(`/api/me/visits?from=${todayLocal(from)}&to=${to}`);
-  state.visits = new Set(visitsRes.data && visitsRes.data.ok ? visitsRes.data.visits : []);
+  state.visits = new Map();
+  await fetchVisits(addDays(todayLocal(), -120), todayLocal());
   if (!state.plan) {
+    $("bottombar").classList.add("hidden");
     showOnly("view-setup");
     return;
   }
-  state.dayKey = state.plan.days[0].key;
-  renderTracker();
+  $("bottombar").classList.remove("hidden");
+  if (!state.dayKey || !state.plan.days.some((d) => d.key === state.dayKey)) {
+    state.dayKey = state.plan.days[0].key;
+  }
+  renderTracker(true);
   showOnly("view-tracker");
 }
 
@@ -148,7 +206,6 @@ $("login-form").addEventListener("submit", async (e) => {
       $("login-form").classList.add("hidden");
       $("login-sent").classList.remove("hidden");
       if (data.devLink) {
-        // Dev mode only: the server has no email provider configured.
         $("login-dev-link").classList.remove("hidden");
         $("login-dev-a").href = data.devLink;
       }
@@ -160,80 +217,107 @@ $("login-form").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
-
 $("signout-btn").addEventListener("click", async () => {
   await api("/api/auth/logout", { method: "POST" });
   location.reload();
 });
 
-// ---------- Setup (no plan yet) ----------
-
-$("use-starter-btn").addEventListener("click", async () => {
-  const btn = $("use-starter-btn");
-  btn.disabled = true;
-  try {
-    const res = await fetch("/starter-plan.json");
-    const starter = await res.json();
-    const { status, data } = await api("/api/me/plan", {
-      method: "POST",
-      body: JSON.stringify({ plan: starter }),
-    });
-    if (status === 200 && data && data.ok) {
-      await loadPlanAndProgress();
-      showToast("Starter plan saved — welcome!");
-    } else {
-      showBanner("Couldn't save the starter plan. Please reload and try again.");
-    }
-  } catch {
-    showBanner("Couldn't load the starter plan. Check your connection and try again.");
-  } finally {
-    btn.disabled = false;
+// ---------- setup / templates ----------
+async function fetchTemplate(t) {
+  const res = await fetch(t.file);
+  if (!res.ok) throw new Error("template fetch failed");
+  return res.json();
+}
+function renderTemplateList() {
+  const list = $("template-list");
+  list.innerHTML = "";
+  for (const t of TEMPLATES) {
+    const b = el("button", "template-btn");
+    b.type = "button";
+    const days = el("span", "t-days", t.days);
+    const info = el("span");
+    info.append(el("span", "t-name", t.name), el("div", "t-sub", t.sub));
+    b.append(days, info);
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const plan = await fetchTemplate(t);
+        const { status, data } = await api("/api/me/plan", {
+          method: "POST",
+          body: JSON.stringify({ plan }),
+        });
+        if (status === 200 && data && data.ok) {
+          state.dayKey = null;
+          await loadPlanAndProgress();
+          showToast(`${t.name} saved — welcome to FORGE!`);
+        } else {
+          showBanner("Couldn't save that plan. Please reload and try again.");
+        }
+      } catch {
+        showBanner("Couldn't load that template. Check your connection and try again.");
+      } finally {
+        b.disabled = false;
+      }
+    };
+    list.append(b);
   }
-});
-
+  const sel = $("ed-template");
+  sel.innerHTML = "";
+  for (const t of TEMPLATES) {
+    const o = document.createElement("option");
+    o.value = t.id;
+    o.textContent = `${t.name} — ${t.sub}`;
+    sel.append(o);
+  }
+}
 $("build-own-btn").addEventListener("click", async () => {
-  const res = await fetch("/starter-plan.json");
-  const starter = await res.json();
-  openEditor(starter); // start from the starter plan, edit in place
+  const starter = await fetchTemplate(TEMPLATES[0]);
+  openEditor(starter);
 });
 
-// ---------- Tracker ----------
+// ---------- tracker ----------
+function activeDaysWithin(n) {
+  const today = todayLocal();
+  const from = addDays(today, -(n - 1));
+  let count = 0;
+  for (const date of state.visits.keys()) if (date >= from && date <= today) count++;
+  return count;
+}
+function renderStatsChips(container) {
+  container.innerHTML = "";
+  const s = state.stats || {};
+  const chips = [
+    { n: s.streak ?? "–", k: "Day streak", hot: (s.streak || 0) > 0 },
+    { n: `${activeDaysWithin(7)}<small>/7</small>`, k: "Active this week" },
+    { n: s.total_visits ?? "–", k: "Gym visits" },
+  ];
+  for (const c of chips) {
+    const d = el("div", "p-stat" + (c.hot ? " hot" : ""));
+    const n = el("div", "n");
+    n.innerHTML = c.n;
+    d.append(n, el("div", "k", c.k));
+    container.append(d);
+  }
+}
 
-function renderTracker() {
+function renderTracker(openCurrentDay) {
   const plan = state.plan;
-  $("stat-streak").textContent = state.stats ? state.stats.streak : "–";
-  $("stat-visits").textContent = state.stats ? state.stats.total_visits : "–";
-  renderHeatmap();
+  renderStatsChips($("tracker-stats"));
   const tabs = $("day-tabs");
   tabs.innerHTML = "";
   plan.days.forEach((day) => {
-    const b = document.createElement("button");
+    const b = el("button", "daytab" + (day.key === state.dayKey ? " active" : ""));
     b.type = "button";
-    b.className = "daytab" + (day.key === state.dayKey ? " active" : "");
     b.setAttribute("role", "tab");
-    b.textContent = day.label;
-    b.onclick = () => {
-      state.dayKey = day.key;
-      openDay(day.key);
-    };
+    b.append(el("small", null, day.title), document.createTextNode(day.label));
+    b.onclick = () => openDay(day.key);
     tabs.append(b);
   });
-  openDay(state.dayKey);
-}
-
-function renderHeatmap() {
-  const el = $("heatmap");
-  el.innerHTML = "";
-  const today = todayLocal();
-  for (let i = 83; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
-    const ds = todayLocal(d);
-    const cell = document.createElement("div");
-    cell.className = "cell" + (state.visits.has(ds) ? " hit" : "") + (ds === today ? " today" : "");
-    cell.title = ds + (state.visits.has(ds) ? " — gym" : "");
-    el.append(cell);
+  if (openCurrentDay) openDay(state.dayKey);
+  else {
+    const day = plan.days.find((d) => d.key === state.dayKey) || plan.days[0];
+    renderDay(day);
   }
-  $("heatmap-note").textContent = "Last 12 weeks — green is a gym day, the ring is today.";
 }
 
 async function loadTodaySets(dayKey) {
@@ -245,9 +329,7 @@ async function loadTodaySets(dayKey) {
         if (s.day_key === dayKey) state.todaySets.set(`${s.exercise}|${s.set_no}`, s);
       }
     }
-  } catch {
-    /* sets stay empty; logging will retry on change */
-  }
+  } catch { /* sets stay empty; logging will retry on change */ }
 }
 
 async function openDay(dayKey) {
@@ -259,171 +341,228 @@ async function openDay(dayKey) {
   });
   await loadTodaySets(day.key);
   renderDay(day);
-  // Hybrid tracking: opening a day auto-logs a visit for today.
+  // Hybrid tracking: opening a day auto-logs a gym visit for today.
   const today = todayLocal();
-  const already = state.visits.has(today);
+  const already = state.visits.get(today)?.has("gym");
   try {
-    await api("/api/me/visits", { method: "POST", body: JSON.stringify({ date: today }) });
-  } catch {
-    /* visit will be retried next open; nothing is lost */
-  }
+    await api("/api/me/visits", { method: "POST", body: JSON.stringify({ date: today, kind: "gym" }) });
+  } catch { /* visit will be retried next open; nothing is lost */ }
   if (!already) {
-    state.visits.add(today);
-    renderHeatmap();
-    if (state.stats) state.stats.total_visits += 1;
-    $("stat-visits").textContent = state.stats ? state.stats.total_visits : "–";
+    mergeVisits([{ date: today, kind: "gym" }]);
+    if (state.stats) {
+      state.stats.total_visits += 1;
+      if (!state.stats.streak) state.stats.streak = 1;
+    }
+    renderStatsChips($("tracker-stats"));
     showToast("Visit logged for today", "Undo", async () => {
-      await api(`/api/me/visits?date=${today}`, { method: "DELETE" });
-      state.visits.delete(today);
-      renderHeatmap();
-      if (state.stats) state.stats.total_visits -= 1;
-      $("stat-visits").textContent = state.stats ? state.stats.total_visits : "–";
+      await api(`/api/me/visits?date=${today}&kind=gym`, { method: "DELETE" });
+      state.visits.get(today)?.delete("gym");
+      if (state.stats) state.stats.total_visits = Math.max(0, state.stats.total_visits - 1);
+      renderStatsChips($("tracker-stats"));
     });
   }
 }
 
-function youtubeEmbedUrl(demoUrl) {
+function youtubeId(demoUrl) {
   try {
     const u = new URL(demoUrl);
-    if (u.hostname.endsWith("youtube.com") && u.searchParams.get("v")) {
-      return `https://www.youtube-nocookie.com/embed/${u.searchParams.get("v")}`;
-    }
-    if (u.hostname === "youtu.be") return `https://www.youtube-nocookie.com/embed/${u.pathname.slice(1)}`;
-  } catch {
-    return null;
-  }
+    if (u.hostname.endsWith("youtube.com") && u.searchParams.get("v")) return u.searchParams.get("v");
+    if (u.hostname === "youtu.be") return u.pathname.slice(1);
+  } catch { return null; }
   return null;
+}
+
+// Demo drawer: YouTube thumbnail poster first, embed loads on tap.
+function buildDemo(demoUrl, name) {
+  const wrap = el("div", "demo-frame");
+  const id = youtubeId(demoUrl);
+  const media = el("div", "media");
+  if (id) {
+    const poster = el("button", "poster");
+    poster.type = "button";
+    poster.style.backgroundImage = `url('https://i.ytimg.com/vi/${id}/hqdefault.jpg')`;
+    poster.setAttribute("aria-label", `Play ${name} demo`);
+    poster.innerHTML = '<span class="play-btn"><svg viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>';
+    poster.onclick = () => {
+      const ifr = document.createElement("iframe");
+      ifr.src = `https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1&autoplay=1`;
+      ifr.title = `${name} demo`;
+      ifr.loading = "lazy";
+      ifr.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+      ifr.allowFullscreen = true;
+      media.innerHTML = "";
+      media.append(ifr);
+    };
+    media.append(poster);
+    wrap.append(media);
+    const cap = el("div", "demo-cap");
+    const a = el("a", null, "Won't play? Open ↗");
+    a.href = `https://www.youtube.com/watch?v=${id}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    cap.append(el("span", null, "Tap to play here"), a);
+    wrap.append(cap);
+  } else if (/\.(gif|mp4)$/i.test(demoUrl)) {
+    if (/\.mp4$/i.test(demoUrl)) {
+      const v = document.createElement("video");
+      v.className = "frame";
+      v.controls = true;
+      v.playsInline = true;
+      v.preload = "metadata";
+      v.src = demoUrl;
+      media.append(v);
+    } else {
+      const img = document.createElement("img");
+      img.className = "frame";
+      img.loading = "lazy";
+      img.alt = `${name} demo`;
+      img.src = demoUrl;
+      media.append(img);
+    }
+    wrap.append(media);
+  } else {
+    const a = el("a", null, "Open demo ↗");
+    a.href = demoUrl;
+    a.target = "_blank";
+    a.rel = "noopener";
+    wrap.append(a);
+  }
+  return wrap;
 }
 
 function renderDay(day) {
   const wrap = $("day-content");
   wrap.innerHTML = "";
-  if (day.note) {
-    const n = document.createElement("p");
-    n.className = "small";
-    n.textContent = day.note;
-    wrap.append(n);
-  }
-  day.exercises.forEach((ex) => {
-    const card = document.createElement("div");
-    card.className = "card ex";
-    const head = document.createElement("div");
-    head.className = "ex-head";
-    const imgSrc = muscleImageFor(ex.target);
-    if (imgSrc) {
-      const img = document.createElement("img");
-      img.className = "muscle";
-      img.src = imgSrc;
-      img.alt = `${muscleGroupFor(ex.target)} muscles`;
-      img.loading = "lazy";
-      head.append(img);
-    }
-    const info = document.createElement("div");
-    info.className = "ex-info";
-    const name = document.createElement("div");
-    name.className = "ex-name";
-    name.textContent = ex.name;
-    info.append(name);
-    const meta = document.createElement("div");
-    meta.className = "ex-meta";
-    meta.textContent = `${formatSetsReps(ex)} · rest ${formatRest(ex.rest_seconds)} · ${modeLabel(ex.mode)}`;
-    info.append(meta);
-    if (ex.target) {
-      const t = document.createElement("div");
-      t.className = "ex-target";
-      t.textContent = ex.target;
-      info.append(t);
-    }
-    if (ex.cue) {
-      const c = document.createElement("div");
-      c.className = "ex-cue";
-      c.textContent = ex.cue;
-      info.append(c);
-    }
-    const pr = state.stats && state.stats.prs && state.stats.prs[ex.name];
-    if (pr) {
-      const p = document.createElement("div");
-      p.className = "pr";
-      p.textContent = `PR: ${pr.weight} lb × ${pr.reps ?? "–"} (${pr.date})`;
-      info.append(p);
-    }
-    if (ex.demo_url) {
-      const embed = youtubeEmbedUrl(ex.demo_url);
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "demo-toggle";
-      btn.textContent = "▶ Watch demo";
-      const frame = document.createElement("div");
-      frame.className = "demo-frame hidden";
-      btn.onclick = () => {
-        if (frame.classList.contains("hidden")) {
-          if (embed) {
-            frame.innerHTML = "";
-            const ifr = document.createElement("iframe");
-            ifr.src = embed;
-            ifr.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
-            ifr.allowFullscreen = true;
-            ifr.title = `${ex.name} demo`;
-            frame.append(ifr);
-          } else {
-            frame.innerHTML = "";
-            const a = document.createElement("a");
-            a.href = ex.demo_url;
-            a.target = "_blank";
-            a.rel = "noopener";
-            a.textContent = "Open demo";
-            frame.append(a);
-          }
-          frame.classList.remove("hidden");
-          btn.textContent = "▽ Hide demo";
-        } else {
-          frame.classList.add("hidden");
-          frame.innerHTML = "";
-          btn.textContent = "▶ Watch demo";
-        }
-      };
-      info.append(btn, frame);
-    }
-    head.append(info);
-    card.append(head);
-    card.append(renderSetRows(day, ex));
-    wrap.append(card);
+  const head = el("div", "day-head");
+  head.append(el("div", "day-kicker", day.label));
+  head.append(el("h2", "day-title", day.title));
+  if (day.note) head.append(el("div", "day-note", day.note));
+  const track = el("div", "track");
+  const fill = document.createElement("i");
+  fill.id = "day-track-fill";
+  track.append(fill);
+  head.append(track);
+  const trackLabel = el("div", "track-label");
+  trackLabel.id = "day-track-label";
+  head.append(trackLabel);
+  wrap.append(head);
+
+  day.exercises.forEach((ex, idx) => {
+    wrap.append(renderExerciseCard(day, ex, idx));
   });
   if (day.finisher) {
-    const f = document.createElement("div");
-    f.className = "card";
-    f.innerHTML = "";
-    const b = document.createElement("b");
-    b.textContent = "Finisher: ";
-    f.append(b, document.createTextNode(day.finisher));
+    const f = el("div", "finisher");
+    f.append(el("b", null, "Finisher "), document.createTextNode(day.finisher));
     wrap.append(f);
   }
+  updateDayProgress(day);
 }
 
-function renderSetRows(day, ex) {
-  const box = document.createElement("div");
-  box.className = "sets";
+function updateDayProgress(day) {
+  const total = day.exercises.reduce((n, ex) => n + ex.sets, 0);
+  let done = 0;
+  for (const s of state.todaySets.values()) if (s.done) done++;
+  const fill = $("day-track-fill");
+  const label = $("day-track-label");
+  if (!fill || !label) return;
+  fill.style.width = total ? `${Math.round((done / total) * 100)}%` : "0";
+  label.innerHTML = done
+    ? `<b>${done} of ${total} sets</b> done today — keep going.`
+    : `${total} sets planned. Tick sets off as you finish them.`;
+}
+
+function renderExerciseCard(day, ex, idx) {
+  const card = el("div", "card ex");
+  card.style.animationDelay = `${0.02 + idx * 0.04}s`;
+  const head = el("div", "ex-head");
+  head.append(el("div", "idx", String(idx + 1).padStart(2, "0")));
+  const imgSrc = muscleImageFor(ex.target);
+  if (imgSrc) {
+    const diag = el("div", "diagram");
+    const img = document.createElement("img");
+    img.className = "muscle";
+    img.src = imgSrc;
+    img.alt = `${muscleGroupFor(ex.target)} muscles`;
+    img.loading = "lazy";
+    diag.append(img);
+    head.append(diag);
+  }
+  const info = el("div", "ex-info");
+  info.append(el("h3", "ex-name", ex.name));
+  const metrics = el("div", "metrics");
+  metrics.append(el("span", "pill sr", formatSetsReps(ex)));
+  if (ex.rest_seconds > 0) {
+    const rest = el("button", "pill rest", `⏱ rest ${formatRest(ex.rest_seconds)}`);
+    rest.type = "button";
+    rest.title = "Start rest timer";
+    rest.onclick = () => startRestTimer(ex.rest_seconds, ex.name);
+    metrics.append(rest);
+  }
+  info.append(metrics);
+  if (ex.target) info.append(el("div", "ex-target", ex.target));
+  if (ex.cue) info.append(el("div", "ex-cue", ex.cue));
+  if (ex.beginner) info.append(el("div", "beg", ex.beginner));
+  const pr = state.stats && state.stats.prs && state.stats.prs[ex.name];
+  if (pr) {
+    info.append(el("div", "pr", `PR: ${fmtWeight(pr.weight)} ${unit()} × ${pr.reps ?? "–"} (${pr.date})`));
+  }
+  head.append(info);
+  card.append(head);
+
+  if (ex.demo_url || ex.alt) {
+    const actions = el("div", "actions");
+    const btn = el("button", "btn play", "▶ Demo");
+    btn.type = "button";
+    const drawer = el("div", "hidden");
+    btn.onclick = () => {
+      const opening = drawer.classList.contains("hidden");
+      if (opening && !drawer.dataset.built) {
+        if (ex.demo_url) drawer.append(buildDemo(ex.demo_url, ex.name));
+        if (ex.alt) {
+          drawer.append(el("div", "demo-label", ex.alt.label));
+          drawer.append(buildDemo(ex.alt.demo_url, ex.alt.label));
+        }
+        drawer.dataset.built = "1";
+      }
+      drawer.classList.toggle("hidden", !opening);
+      btn.textContent = opening ? "▽ Hide demo" : "▶ Demo";
+    };
+    actions.append(btn);
+    card.append(actions, drawer);
+  }
+
+  card.append(renderSetRows(day, ex, card));
+  refreshCardDone(day, ex, card);
+  return card;
+}
+
+function refreshCardDone(day, ex, card) {
+  let done = 0;
+  for (let i = 1; i <= ex.sets; i++) {
+    if (state.todaySets.get(`${ex.name}|${i}`)?.done) done++;
+  }
+  card.classList.toggle("done", done === ex.sets && ex.sets > 0);
+}
+
+function renderSetRows(day, ex, card) {
+  const box = el("div", "sets");
   const timed = ex.duration_seconds != null;
+  const modeTag = { each: "/hand", bar: "total", stack: "stack", bw: "added" }[ex.mode] || "";
   for (let i = 1; i <= ex.sets; i++) {
     const saved = state.todaySets.get(`${ex.name}|${i}`) || {};
-    const row = document.createElement("div");
-    row.className = "set-row" + (saved.done ? " done" : "");
-    const no = document.createElement("span");
-    no.className = "set-no";
-    no.textContent = i;
-    row.append(no);
-    const wLabel = document.createElement("label");
-    wLabel.textContent = "lb";
+    const row = el("div", "set-row" + (saved.done ? " done" : ""));
+    row.append(el("span", "set-no", String(i)));
+    const wLabel = el("label");
+    wLabel.innerHTML = `${unit()}<em>${modeTag}</em>`;
     const w = document.createElement("input");
     w.type = "number";
     w.min = "0";
     w.step = "0.5";
     w.inputMode = "decimal";
     w.placeholder = ex.mode === "bw" ? "added" : "weight";
-    w.value = saved.weight ?? "";
-    w.setAttribute("aria-label", `Set ${i} weight in lb`);
-    const rLabel = document.createElement("label");
-    rLabel.textContent = timed ? "sec" : "reps";
+    w.value = saved.weight != null ? fmtWeight(saved.weight) : "";
+    w.setAttribute("aria-label", `Set ${i} weight in ${unit()}`);
+    const rLabel = el("label", null, timed ? "sec" : "reps");
     const r = document.createElement("input");
     r.type = "number";
     r.min = "0";
@@ -432,57 +571,496 @@ function renderSetRows(day, ex) {
     r.placeholder = timed ? String(ex.duration_seconds) : String(ex.reps_max ?? ex.reps_min ?? "");
     r.value = saved.reps ?? "";
     r.setAttribute("aria-label", `Set ${i} ${timed ? "seconds" : "reps"}`);
-    const done = document.createElement("input");
-    done.type = "checkbox";
-    done.className = "done";
-    done.checked = !!saved.done;
-    done.setAttribute("aria-label", `Set ${i} done`);
+    const doneBtn = el("button", "done-check", "✓");
+    doneBtn.type = "button";
+    doneBtn.setAttribute("aria-label", `Set ${i} done`);
+    doneBtn.setAttribute("aria-pressed", saved.done ? "true" : "false");
+    let done = !!saved.done;
     const save = async () => {
-      const weight = w.value === "" ? null : parseFloat(w.value);
+      const dispW = w.value === "" ? null : parseFloat(w.value);
+      const weightLb = dispW != null && Number.isFinite(dispW)
+        ? Math.round(dispToLb(dispW) * 10) / 10
+        : null;
       const reps = r.value === "" ? null : parseInt(r.value, 10);
       const payload = {
         date: todayLocal(),
         day_key: day.key,
         exercise: ex.name,
         set_no: i,
-        weight: Number.isFinite(weight) ? weight : null,
+        weight: weightLb,
         reps: Number.isInteger(reps) ? reps : null,
-        done: done.checked ? 1 : 0,
+        done: done ? 1 : 0,
       };
-      row.classList.toggle("done", done.checked);
+      row.classList.toggle("done", done);
+      doneBtn.setAttribute("aria-pressed", done ? "true" : "false");
       const { ok } = await api("/api/me/sets", { method: "POST", body: JSON.stringify(payload) });
-      if (ok) state.todaySets.set(`${ex.name}|${i}`, { ...payload, weight: payload.weight, reps: payload.reps });
+      if (ok) {
+        state.todaySets.set(`${ex.name}|${i}`, payload);
+        state.progressCache = null;
+        refreshCardDone(day, ex, card);
+        updateDayProgress(day);
+      }
     };
     w.addEventListener("change", save);
     r.addEventListener("change", save);
-    done.addEventListener("change", save);
-    row.append(wLabel, w, rLabel, r, done);
+    doneBtn.onclick = () => {
+      done = !done;
+      save();
+      // Finishing a set starts the rest countdown, like the personal site.
+      if (done && ex.rest_seconds > 0) startRestTimer(ex.rest_seconds, ex.name);
+    };
+    row.append(wLabel, w, rLabel, r, doneBtn);
     box.append(row);
   }
   return box;
 }
 
-$("edit-plan-btn").addEventListener("click", () => {
-  openEditor(state.plan);
+$("edit-plan-btn").addEventListener("click", () => openEditor(state.plan));
+
+// ---------- rest timer ----------
+const rest = { total: 0, endsAt: 0, remainingMs: 0, paused: false, interval: null, label: "" };
+function fmtClock(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.22, 0.44].forEach((t) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.18);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + t);
+      o.stop(ctx.currentTime + t + 0.2);
+    });
+  } catch { /* audio unavailable; vibration + visual still fire */ }
+}
+function paintRest() {
+  const remaining = rest.paused ? rest.remainingMs : rest.endsAt - Date.now();
+  $("rest-count").textContent = fmtClock(remaining);
+  $("rest-label").textContent = rest.label;
+  $("rest-pause").textContent = rest.paused ? "Resume" : "Pause";
+  const pct = rest.total > 0 ? Math.max(0, Math.min(100, (remaining / (rest.total * 1000)) * 100)) : 0;
+  $("rest-fill").style.width = `${pct}%`;
+}
+function stopRestInterval() {
+  if (rest.interval) clearInterval(rest.interval);
+  rest.interval = null;
+}
+function startRestTimer(seconds, label) {
+  rest.total = seconds;
+  rest.label = `Rest — ${label}`;
+  rest.paused = false;
+  rest.endsAt = Date.now() + seconds * 1000;
+  $("restbar").classList.remove("hidden", "done");
+  paintRest();
+  stopRestInterval();
+  rest.interval = setInterval(() => {
+    paintRest();
+    if (!rest.paused && rest.endsAt - Date.now() <= 0) {
+      stopRestInterval();
+      $("rest-count").textContent = "0:00";
+      $("rest-label").textContent = "Done — next set!";
+      $("rest-fill").style.width = "0%";
+      $("restbar").classList.add("done");
+      beep();
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+      setTimeout(() => $("restbar").classList.add("hidden"), 4000);
+    }
+  }, 200);
+}
+$("rest-pause").addEventListener("click", () => {
+  if (rest.paused) {
+    rest.endsAt = Date.now() + rest.remainingMs;
+    rest.paused = false;
+  } else {
+    rest.remainingMs = Math.max(0, rest.endsAt - Date.now());
+    rest.paused = true;
+  }
+  paintRest();
+});
+$("rest-plus").addEventListener("click", () => {
+  rest.total += 15;
+  if (rest.paused) rest.remainingMs += 15000;
+  else rest.endsAt += 15000;
+  $("restbar").classList.remove("done");
+  paintRest();
+});
+$("rest-reset").addEventListener("click", () => startRestTimer(rest.total, rest.label.replace(/^Rest — /, "")));
+$("rest-close").addEventListener("click", () => {
+  stopRestInterval();
+  $("restbar").classList.add("hidden");
 });
 
-// ---------- Plan editor (P1) ----------
-
-function blankExercise() {
-  return {
-    name: "",
-    sets: 3,
-    reps_min: 10,
-    reps_max: 10,
-    duration_seconds: null,
-    rest_seconds: 60,
-    mode: "each",
-    demo_url: null,
-    target: "",
-    cue: "",
-  };
+// ---------- activity calendar ----------
+function openActivity() {
+  const now = new Date();
+  state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  state.calSelected = todayLocal();
+  $("activity-sheet").classList.remove("hidden");
+  renderCalendar();
+}
+function closeActivity() {
+  $("activity-sheet").classList.add("hidden");
+  renderStatsChips($("tracker-stats"));
+}
+$("bb-activity").addEventListener("click", openActivity);
+$("activity-close").addEventListener("click", closeActivity);
+$("activity-sheet").addEventListener("click", (e) => {
+  if (e.target === $("activity-sheet")) closeActivity();
+});
+$("cal-prev").addEventListener("click", async () => {
+  state.calMonth = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() - 1, 1);
+  await ensureMonthLoaded(state.calMonth);
+  renderCalendar();
+});
+$("cal-next").addEventListener("click", async () => {
+  const next = new Date(state.calMonth.getFullYear(), state.calMonth.getMonth() + 1, 1);
+  const now = new Date();
+  if (next > new Date(now.getFullYear(), now.getMonth(), 1)) return;
+  state.calMonth = next;
+  await ensureMonthLoaded(state.calMonth);
+  renderCalendar();
+});
+async function ensureMonthLoaded(monthDate) {
+  const from = todayLocal(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1));
+  const to = todayLocal(new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0));
+  await fetchVisits(from, to);
 }
 
+function renderCalendar() {
+  const month = state.calMonth;
+  const y = month.getFullYear();
+  const m = month.getMonth();
+  const today = todayLocal();
+  const now = new Date();
+  $("cal-title").innerHTML = `${MONTHS[m]}<small>${y}</small>`;
+  $("cal-next").disabled = y === now.getFullYear() && m === now.getMonth();
+
+  const grid = $("cal-grid");
+  grid.innerHTML = "";
+  // Monday-first grid covering the whole month (leading/trailing days shown muted).
+  const first = new Date(y, m, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const start = new Date(y, m, 1 - lead);
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const ds = todayLocal(d);
+    const kinds = state.visits.get(ds) || new Set();
+    const gym = kinds.has("gym");
+    const act = kinds.has("activity");
+    const cell = el("button", "cal-day");
+    cell.type = "button";
+    if (d.getMonth() !== m) cell.classList.add("other-month");
+    if (ds > today) cell.classList.add("future");
+    if (gym && act) cell.classList.add("both");
+    else if (gym) cell.classList.add("gym");
+    else if (act) cell.classList.add("act");
+    if (ds === today) cell.classList.add("today");
+    if (ds === state.calSelected) cell.classList.add("selected");
+    cell.append(el("span", "dnum", String(d.getDate())));
+    const tag = ds === today ? "Today" : gym && act ? "Both" : gym ? "Gym" : act ? "Active" : "";
+    cell.append(el("span", "dtag", tag));
+    cell.setAttribute("aria-label",
+      `${prettyDate(ds)}${ds === today ? " (today)" : ""}: ${gym && act ? "gym and activity day" : gym ? "gym day" : act ? "activity day" : "rest day"}`);
+    if (ds <= today) cell.onclick = () => cycleDay(ds);
+    else cell.disabled = true;
+    grid.append(cell);
+    // Stop after the week that contains the last day of the month.
+    if (i >= 34 && d.getMonth() !== m && d.getDay() === 0) break;
+  }
+  paintCalDetail();
+  renderStatsChips($("cal-stats"));
+}
+
+function paintCalDetail() {
+  const ds = state.calSelected;
+  const detail = $("cal-detail");
+  if (!ds) { detail.textContent = ""; return; }
+  const kinds = state.visits.get(ds) || new Set();
+  const what = kinds.has("gym") && kinds.has("activity")
+    ? "gym + activity day"
+    : kinds.has("gym") ? "gym day"
+    : kinds.has("activity") ? "activity day"
+    : "rest day";
+  detail.innerHTML = `<b>${prettyDate(ds)}${ds === todayLocal() ? " (today)" : ""}</b> — ${what}. Tap to change.`;
+}
+
+// Tap cycles: rest -> gym -> activity -> rest. A both-day clears to rest.
+async function cycleDay(ds) {
+  state.calSelected = ds;
+  const kinds = state.visits.get(ds) || new Set();
+  const gym = kinds.has("gym");
+  const act = kinds.has("activity");
+  const ops = [];
+  if (!gym && !act) ops.push(["POST", "gym"]);
+  else if (gym && !act) ops.push(["DELETE", "gym"], ["POST", "activity"]);
+  else if (!gym && act) ops.push(["DELETE", "activity"]);
+  else ops.push(["DELETE", "gym"], ["DELETE", "activity"]);
+  // Optimistic update, then persist.
+  const next = new Set(kinds);
+  for (const [method, kind] of ops) {
+    if (method === "POST") next.add(kind); else next.delete(kind);
+  }
+  state.visits.set(ds, next);
+  renderCalendar();
+  for (const [method, kind] of ops) {
+    if (method === "POST") {
+      await api("/api/me/visits", { method, body: JSON.stringify({ date: ds, kind }) });
+    } else {
+      await api(`/api/me/visits?date=${ds}&kind=${kind}`, { method });
+    }
+  }
+  const { data } = await api("/api/me/stats");
+  if (data && data.ok) state.stats = data;
+  renderCalendar();
+}
+
+// ---------- progress ----------
+$("bb-progress").addEventListener("click", () => {
+  showOnly("view-progress");
+  renderProgress();
+});
+$("progress-back").addEventListener("click", () => {
+  showOnly("view-tracker");
+  renderTracker(false);
+});
+
+function sparkline(vals, height = 34) {
+  const w = 160, h = height, pad = 3;
+  const min = Math.min(...vals), max = Math.max(...vals), rng = (max - min) || 1;
+  const pts = vals.map((v, i) => {
+    const x = pad + (vals.length === 1 ? (w - 2 * pad) : (i / (vals.length - 1)) * (w - 2 * pad));
+    const y = h - pad - ((v - min) / rng) * (h - 2 * pad);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const last = pts[pts.length - 1].split(",");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">` +
+    `<polyline points="${pts.join(" ")}" fill="none" stroke="#ff5a2c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<circle cx="${last[0]}" cy="${last[1]}" r="2.8" fill="#ffb347"/></svg>`;
+}
+
+async function loadProgressData() {
+  if (state.progressCache) return state.progressCache;
+  const names = [...new Set(state.plan.days.flatMap((d) => d.exercises.map((e) => e.name)))];
+  const [bodyRes, ...setResults] = await Promise.all([
+    api("/api/me/body-weight"),
+    ...names.map((n) => api(`/api/me/sets?exercise=${encodeURIComponent(n)}`)),
+  ]);
+  const lifts = new Map();
+  names.forEach((n, i) => {
+    const rows = setResults[i].data && setResults[i].data.ok ? setResults[i].data.sets : [];
+    if (rows.length) lifts.set(n, rows);
+  });
+  const body = bodyRes.data && bodyRes.data.ok ? bodyRes.data.entries : [];
+  state.progressCache = { lifts, body };
+  return state.progressCache;
+}
+
+// Max logged weight per date, oldest -> newest.
+function liftSeries(rows) {
+  const byDate = new Map();
+  for (const r of rows) {
+    if (r.weight == null) continue;
+    byDate.set(r.date, Math.max(byDate.get(r.date) ?? 0, r.weight));
+  }
+  return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, weight]) => ({ date, weight }));
+}
+
+function heatmapHTML() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(start.getDate() - 83);
+  const dow = (start.getDay() + 6) % 7;
+  start.setDate(start.getDate() - dow); // back up to Monday
+  const todayStr = todayLocal();
+  let cells = "", n = 0;
+  const d = new Date(start);
+  while (d <= today) {
+    const ds = todayLocal(d);
+    const kinds = state.visits.get(ds) || new Set();
+    const cls = kinds.has("gym") && kinds.has("activity") ? "both"
+      : kinds.has("gym") ? "on"
+      : kinds.has("activity") ? "act" : "";
+    cells += `<i class="${cls}${ds === todayStr ? " today" : ""}" title="${ds}"></i>`;
+    d.setDate(d.getDate() + 1);
+    n++;
+  }
+  const cols = Math.ceil(n / 7);
+  let months = "", prev = -1;
+  const wd = new Date(start);
+  for (let c = 0; c < cols; c++) {
+    const m = wd.getMonth();
+    months += `<span>${m !== prev ? MONTHS_SHORT[m] : ""}</span>`;
+    prev = m;
+    wd.setDate(wd.getDate() + 7);
+  }
+  return `<div style="--cols:${cols}"><div class="heat-months">${months}</div>` +
+    `<div class="heat">${cells}</div></div>` +
+    `<div class="heat-key"><i class="on"></i> gym · <i class="act"></i> other activity · ${cols} weeks, newest on the right, ring is today</div>`;
+}
+
+async function renderProgress() {
+  const body = $("progress-body");
+  body.innerHTML = '<p class="small">Loading your progress…</p>';
+  const { lifts, body: bodyEntries } = await loadProgressData();
+  const s = state.stats || {};
+  const u = unit();
+  let html = "";
+  html += `<div class="p-sum">
+    <div class="p-stat${(s.streak || 0) > 0 ? " hot" : ""}"><div class="n">${s.streak ?? "–"}</div><div class="k">Day streak</div></div>
+    <div class="p-stat"><div class="n">${activeDaysWithin(7)}<small>/7</small></div><div class="k">Active · 7 days</div></div>
+    <div class="p-stat"><div class="n">${activeDaysWithin(28)}<small>/28</small></div><div class="k">Active · 28 days</div></div>
+    <div class="p-stat"><div class="n">${s.total_visits ?? "–"}</div><div class="k">Gym visits</div></div>
+  </div>`;
+  html += `<div class="p-h">Consistency</div>${heatmapHTML()}`;
+
+  // Body weight
+  html += `<div class="p-h">Body weight</div>
+    <form class="body-form" id="body-form">
+      <div class="fld"><label for="bw-in">Weight (${u})</label><input id="bw-in" type="number" step="0.1" min="0" inputmode="decimal" placeholder="—"></div>
+      <div class="fld"><label for="body-date">Date</label><input id="body-date" type="date" value="${todayLocal()}" max="${todayLocal()}"></div>
+      <button class="btn" type="submit" id="body-log">Log</button>
+    </form>`;
+  if (bodyEntries.length) {
+    const vals = bodyEntries.map((e) => lbToDisp(e.weight_lb));
+    const first = vals[0], last = vals[vals.length - 1];
+    const delta = Math.round((last - first) * 10) / 10;
+    const deltaHtml = bodyEntries.length > 1
+      ? ` <span class="delta ${delta <= 0 ? "down" : "up"}">${delta > 0 ? "+" : ""}${delta}${u}</span>` : "";
+    html += `<div class="body-trend">${sparkline(vals, 44)}<div class="lab">Weight <b>${Math.round(last * 10) / 10}${u}</b>${deltaHtml}</div></div>`;
+    html += `<div class="body-list">` + [...bodyEntries].slice(-5).reverse().map((e) =>
+      `<div class="row"><span>${e.date}</span><b>${fmtWeight(e.weight_lb)} ${u}</b>` +
+      `<button type="button" data-bw-del="${e.date}">Delete</button></div>`).join("") + `</div>`;
+  } else {
+    html += `<p class="small" style="margin-top:10px">No body-weight entries yet. Log one a few times a week and the trend shows here.</p>`;
+  }
+
+  // Lifts
+  html += `<div class="p-h">Lifts</div>`;
+  const liftRows = [...lifts.entries()]
+    .map(([name, rows]) => ({ name, series: liftSeries(rows), rows }))
+    .filter((x) => x.series.length)
+    .sort((a, b) => b.series.length - a.series.length);
+  if (!liftRows.length) {
+    html += `<div class="tele-msg">No weights logged yet. Log a set with a weight on any exercise and it'll chart here.</div>`;
+  } else {
+    for (const { name, series } of liftRows) {
+      const vals = series.map((p) => lbToDisp(p.weight));
+      const last = series[series.length - 1];
+      const best = Math.max(...series.map((p) => p.weight));
+      const pr = series.length > 1 && last.weight >= best ? '<span class="pr-badge">PR</span>' : "";
+      html += `<div class="stat-ex"><div class="stat-name">${name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}${pr}</div>` +
+        `<div class="stat-row">${sparkline(vals)}` +
+        `<div class="stat-meta">last <b>${fmtWeight(last.weight)}</b>${u} · best ${fmtWeight(best)}${u} · ${series.length}×</div></div></div>`;
+    }
+  }
+  html += `<div style="margin-top:18px"><button class="btn primary" type="button" id="coach-copy">📋 Copy for coach</button></div>
+    <div id="coach-fallback"></div>`;
+  body.innerHTML = html;
+
+  $("body-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const input = $("bw-in");
+    const date = $("body-date").value;
+    const v = parseFloat(input.value);
+    if (!date || !Number.isFinite(v) || v <= 0) {
+      showToast("Enter a weight first.");
+      return;
+    }
+    const weightLb = Math.round(dispToLb(v) * 10) / 10;
+    const { ok } = await api("/api/me/body-weight", {
+      method: "POST",
+      body: JSON.stringify({ date, weight_lb: weightLb }),
+    });
+    if (ok) {
+      state.progressCache = null;
+      showToast("Body weight logged.");
+      renderProgress();
+    } else {
+      showToast("Couldn't save that entry.");
+    }
+  });
+  body.querySelectorAll("[data-bw-del]").forEach((b) => {
+    b.onclick = async () => {
+      await api(`/api/me/body-weight?date=${b.dataset.bwDel}`, { method: "DELETE" });
+      state.progressCache = null;
+      renderProgress();
+    };
+  });
+  $("coach-copy").onclick = () => copyForCoach($("coach-copy"), $("coach-fallback"));
+}
+
+// ---------- copy for coach ----------
+async function coachText() {
+  const { lifts, body: bodyEntries } = await loadProgressData();
+  const u = unit();
+  const s = state.stats || {};
+  const lines = [];
+  lines.push(`Workout summary — ${todayLocal()}`);
+  lines.push(`Plan: ${state.plan ? state.plan.name : "none"} (${state.plan ? state.plan.days.map((d) => `${d.label}: ${d.title}`).join("; ") : ""})`);
+  lines.push(`Streak: ${s.streak ?? 0} days · Active last 7 days: ${activeDaysWithin(7)} · last 28 days: ${activeDaysWithin(28)} · Total gym visits: ${s.total_visits ?? 0} · Activity days: ${s.total_activity_days ?? 0}`);
+  const recent = [...state.visits.entries()]
+    .filter(([date]) => date >= addDays(todayLocal(), -27))
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, kinds]) => `${date} (${[...kinds].join("+")})`);
+  if (recent.length) lines.push(`\nRecent active days (last 28):\n${recent.join(", ")}`);
+  const liftLines = [...lifts.entries()]
+    .map(([name, rows]) => ({ name, series: liftSeries(rows) }))
+    .filter((x) => x.series.length)
+    .map(({ name, series }) =>
+      `- ${name}: ${series.map((p) => fmtWeight(p.weight)).join(" → ")} ${u} (best ${fmtWeight(Math.max(...series.map((p) => p.weight)))} ${u})`);
+  if (liftLines.length) {
+    lines.push(`\nTop set weight per session, oldest → newest (${u}). Convention: dumbbells = per-hand, barbells = total bar+plates, machines = stack value:\n${liftLines.join("\n")}`);
+  }
+  if (bodyEntries.length) {
+    lines.push(`\nBody weight (${u}, oldest → newest): ${bodyEntries.map((e) => fmtWeight(e.weight_lb)).join(" → ")}`);
+  }
+  lines.push(`\nTell me which lifts are progressing, which are stalled, and exactly what to change next session. Be specific.`);
+  return lines.join("\n");
+}
+async function copyForCoach(btn, fallbackEl) {
+  const original = btn ? btn.textContent : "";
+  try {
+    const txt = await coachText();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(txt);
+      if (btn) btn.textContent = "✓ Copied — paste into an AI";
+      showToast("Copied for coach.");
+      setTimeout(() => { if (btn) btn.textContent = original; }, 3000);
+    } else {
+      throw new Error("no clipboard");
+    }
+  } catch {
+    const txt = await coachText().catch(() => "");
+    if (fallbackEl) {
+      fallbackEl.innerHTML = '<div class="tele-msg" style="margin-top:12px">Select all &amp; copy, then paste into any AI:<textarea rows="10" readonly></textarea></div>';
+      const ta = fallbackEl.querySelector("textarea");
+      ta.value = txt;
+      ta.focus();
+      ta.select();
+    } else {
+      showToast("Couldn't copy — open Progress and use Copy for coach there.");
+    }
+  }
+}
+$("bb-coach").addEventListener("click", () => copyForCoach(null, null));
+
+// ---------- plan editor ----------
+function blankExercise() {
+  return {
+    name: "", sets: 3, reps_min: 10, reps_max: 10, duration_seconds: null,
+    rest_seconds: 60, mode: "each", demo_url: null, target: "", cue: "",
+    beginner: null, alt: null,
+  };
+}
 function openEditor(plan) {
   const draft = JSON.parse(JSON.stringify(plan));
   state.editor = { draft, dayKey: draft.days[0].key };
@@ -494,7 +1072,6 @@ function openEditor(plan) {
   showOnly("view-editor");
   renderEditor();
 }
-
 function ensureSuggestionsList() {
   if ($("ex-suggestions")) return;
   const dl = document.createElement("datalist");
@@ -506,37 +1083,59 @@ function ensureSuggestionsList() {
   }
   $("view-editor").append(dl);
 }
-
 function editorDay() {
   const { draft, dayKey } = state.editor;
   return draft.days.find((d) => d.key === dayKey) || draft.days[0];
 }
-
 function renderEditor() {
   const { draft } = state.editor;
   $("ed-plan-name").value = draft.name || "";
   const tabs = $("ed-day-tabs");
   tabs.innerHTML = "";
   draft.days.forEach((day) => {
-    const b = document.createElement("button");
+    const b = el("button", "daytab" + (day.key === state.editor.dayKey ? " active" : ""));
     b.type = "button";
-    b.className = "daytab" + (day.key === state.editor.dayKey ? " active" : "");
-    b.textContent = day.label;
-    b.onclick = () => {
-      state.editor.dayKey = day.key;
-      renderEditor();
-    };
+    b.append(el("small", null, day.title), document.createTextNode(day.label));
+    b.onclick = () => { state.editor.dayKey = day.key; renderEditor(); };
     tabs.append(b);
   });
   renderEditorDay();
 }
-
+function labeledInput(label, value, onInput) {
+  const wrap = document.createElement("div");
+  const l = el("label", "small", label);
+  const inp = document.createElement("input");
+  inp.type = "text";
+  inp.value = value;
+  inp.addEventListener("input", () => onInput(inp.value));
+  wrap.append(l, inp);
+  return wrap;
+}
+function stepper(label, value, min, max, step, onChange) {
+  const wrap = document.createElement("div");
+  wrap.append(el("label", "small", label));
+  const row = el("div", "stepper");
+  const minus = el("button", null, "−");
+  minus.type = "button";
+  const val = el("span", "val", String(value));
+  const plus = el("button", null, "+");
+  plus.type = "button";
+  const apply = (v) => {
+    v = Math.max(min, Math.min(max, v));
+    val.textContent = v;
+    onChange(v);
+  };
+  minus.onclick = () => apply(parseInt(val.textContent, 10) - step);
+  plus.onclick = () => apply(parseInt(val.textContent, 10) + step);
+  row.append(minus, val, plus);
+  wrap.append(row);
+  return wrap;
+}
 function renderEditorDay() {
   const day = editorDay();
   const body = $("ed-day-body");
   body.innerHTML = "";
-  const grid = document.createElement("div");
-  grid.className = "ed-grid";
+  const grid = el("div", "ed-grid");
   grid.append(
     labeledInput("Day title", day.title, (v) => { day.title = v; }),
     labeledInput("Day label", day.label, (v) => { day.label = v; }),
@@ -548,120 +1147,52 @@ function renderEditorDay() {
   fin.classList.add("full");
   grid.append(fin);
   body.append(grid);
-
-  day.exercises.forEach((ex, idx) => {
-    body.append(renderExerciseRow(day, ex, idx));
-  });
-  const add = document.createElement("button");
+  day.exercises.forEach((ex, idx) => body.append(renderExerciseRow(day, ex, idx)));
+  const add = el("button", "btn small ghost", "+ Add exercise");
   add.type = "button";
-  add.className = "btn small ghost";
-  add.textContent = "+ Add exercise";
-  add.onclick = () => {
-    day.exercises.push(blankExercise());
-    renderEditorDay();
-  };
+  add.onclick = () => { day.exercises.push(blankExercise()); renderEditorDay(); };
   body.append(add);
 }
 
-function labeledInput(label, value, onInput) {
-  const wrap = document.createElement("div");
-  const l = document.createElement("label");
-  l.className = "small";
-  l.textContent = label;
-  const inp = document.createElement("input");
-  inp.type = "text";
-  inp.value = value;
-  inp.addEventListener("input", () => onInput(inp.value));
-  wrap.append(l, inp);
-  return wrap;
-}
-
-function stepper(label, value, min, max, step, onChange) {
-  const wrap = document.createElement("div");
-  const l = document.createElement("label");
-  l.className = "small";
-  l.textContent = label;
-  const row = document.createElement("div");
-  row.className = "stepper";
-  const minus = document.createElement("button");
-  minus.type = "button";
-  minus.textContent = "−";
-  const val = document.createElement("span");
-  val.className = "val";
-  val.textContent = value;
-  const plus = document.createElement("button");
-  plus.type = "button";
-  plus.textContent = "+";
-  const apply = (v) => {
-    v = Math.max(min, Math.min(max, v));
-    val.textContent = v;
-    onChange(v);
-  };
-  minus.onclick = () => apply(parseInt(val.textContent, 10) - step);
-  plus.onclick = () => apply(parseInt(val.textContent, 10) + step);
-  row.append(minus, val, plus);
-  wrap.append(l, row);
-  return wrap;
-}
-
 function renderExerciseRow(day, ex, idx) {
-  const row = document.createElement("div");
-  row.className = "ed-row";
-  const top = document.createElement("div");
-  top.className = "row-top";
+  const row = el("div", "ed-row");
+  const top = el("div", "row-top");
   const name = document.createElement("input");
   name.type = "text";
   name.placeholder = "Exercise name";
   name.value = ex.name || "";
   name.setAttribute("list", "ex-suggestions");
   name.addEventListener("input", () => { ex.name = name.value; });
-  top.append(name);
-  const del = document.createElement("button");
+  const del = el("button", "btn small danger-ghost", "✕");
   del.type = "button";
-  del.className = "btn small danger-ghost";
-  del.textContent = "✕";
   del.setAttribute("aria-label", "Delete exercise");
-  del.onclick = () => {
-    day.exercises.splice(idx, 1);
-    renderEditorDay();
-  };
-  top.append(del);
+  del.onclick = () => { day.exercises.splice(idx, 1); renderEditorDay(); };
+  top.append(name, del);
   row.append(top);
 
-  const grid = document.createElement("div");
-  grid.className = "ed-grid";
+  const grid = el("div", "ed-grid");
   grid.append(stepper("Sets", ex.sets, 1, 10, 1, (v) => { ex.sets = v; }));
-  // Reps / timed toggle + fields
+
   const typeWrap = document.createElement("div");
-  const typeLabel = document.createElement("label");
-  typeLabel.className = "small";
-  typeLabel.textContent = "Reps or timed";
-  const seg = document.createElement("div");
-  seg.className = "seg";
-  const repsBtn = document.createElement("button");
+  typeWrap.append(el("label", "small", "Reps or timed"));
+  const seg = el("div", "seg");
+  const repsBtn = el("button", null, "Reps");
   repsBtn.type = "button";
-  repsBtn.textContent = "Reps";
-  const timedBtn = document.createElement("button");
+  const timedBtn = el("button", null, "Timed");
   timedBtn.type = "button";
-  timedBtn.textContent = "Timed";
   const timed = ex.duration_seconds != null;
   repsBtn.classList.toggle("on", !timed);
   timedBtn.classList.toggle("on", timed);
   seg.append(repsBtn, timedBtn);
-  typeWrap.append(typeLabel, seg);
+  typeWrap.append(seg);
   grid.append(typeWrap);
 
   const repsWrap = document.createElement("div");
-  const repsLabel = document.createElement("label");
-  repsLabel.className = "small";
-  repsLabel.textContent = timed ? "Duration (seconds)" : "Reps min – max";
-  const repsRow = document.createElement("div");
-  repsRow.className = "stepper";
+  repsWrap.append(el("label", "small", timed ? "Duration (seconds)" : "Reps min – max"));
+  const repsRow = el("div", "stepper");
   if (timed) {
     const dur = document.createElement("input");
-    dur.type = "number";
-    dur.min = "10";
-    dur.max = "300";
+    dur.type = "number"; dur.min = "10"; dur.max = "300";
     dur.value = ex.duration_seconds ?? 30;
     dur.addEventListener("change", () => {
       ex.duration_seconds = Math.max(10, Math.min(300, parseInt(dur.value, 10) || 30));
@@ -669,37 +1200,27 @@ function renderExerciseRow(day, ex, idx) {
     repsRow.append(dur);
   } else {
     const mn = document.createElement("input");
-    mn.type = "number";
-    mn.min = "1";
-    mn.max = "30";
+    mn.type = "number"; mn.min = "1"; mn.max = "30";
     mn.value = ex.reps_min ?? 10;
     mn.addEventListener("change", () => { ex.reps_min = Math.max(1, Math.min(30, parseInt(mn.value, 10) || 10)); });
     const mx = document.createElement("input");
-    mx.type = "number";
-    mx.min = "1";
-    mx.max = "30";
+    mx.type = "number"; mx.min = "1"; mx.max = "30";
     mx.value = ex.reps_max ?? 10;
     mx.addEventListener("change", () => { ex.reps_max = Math.max(1, Math.min(30, parseInt(mx.value, 10) || 10)); });
     repsRow.append(mn, document.createTextNode("–"), mx);
   }
-  repsWrap.append(repsLabel, repsRow);
+  repsWrap.append(repsRow);
   grid.append(repsWrap);
 
   const restWrap = document.createElement("div");
-  const restLabel = document.createElement("label");
-  restLabel.className = "small";
-  restLabel.textContent = `Rest: ${formatRest(ex.rest_seconds)}`;
-  const restRow = document.createElement("div");
-  restRow.className = "stepper";
-  const rMinus = document.createElement("button");
+  const restLabel = el("label", "small", `Rest: ${formatRest(ex.rest_seconds)}`);
+  const restRow = el("div", "stepper");
+  const rMinus = el("button", null, "−");
   rMinus.type = "button";
-  rMinus.textContent = "−";
-  const rVal = document.createElement("span");
-  rVal.className = "val";
-  rVal.textContent = `${ex.rest_seconds}s`;
-  const rPlus = document.createElement("button");
+  const rVal = el("span", "val", `${ex.rest_seconds}s`);
+  const rPlus = el("button", null, "+");
   rPlus.type = "button";
-  rPlus.textContent = "+";
+  const chips = el("div", "chips");
   const applyRest = (v) => {
     v = Math.max(0, Math.min(600, v));
     ex.rest_seconds = v;
@@ -710,14 +1231,10 @@ function renderExerciseRow(day, ex, idx) {
   rMinus.onclick = () => applyRest(ex.rest_seconds - 15);
   rPlus.onclick = () => applyRest(ex.rest_seconds + 15);
   restRow.append(rMinus, rVal, rPlus);
-  const chips = document.createElement("div");
-  chips.className = "chips";
   for (const p of REST_PRESETS) {
-    const c = document.createElement("button");
+    const c = el("button", "chip" + (ex.rest_seconds === p ? " on" : ""), `${p}s`);
     c.type = "button";
-    c.className = "chip" + (ex.rest_seconds === p ? " on" : "");
     c.dataset.v = String(p);
-    c.textContent = `${p}s`;
     c.onclick = () => applyRest(p);
     chips.append(c);
   }
@@ -725,15 +1242,11 @@ function renderExerciseRow(day, ex, idx) {
   grid.append(restWrap);
 
   const modeWrap = document.createElement("div");
-  const modeLabelEl = document.createElement("label");
-  modeLabelEl.className = "small";
-  modeLabelEl.textContent = "Weight mode";
-  const modeSeg = document.createElement("div");
-  modeSeg.className = "seg";
+  modeWrap.append(el("label", "small", "Weight mode"));
+  const modeSeg = el("div", "seg");
   for (const m of ["each", "bar", "stack", "bw"]) {
-    const b = document.createElement("button");
+    const b = el("button", null, m);
     b.type = "button";
-    b.textContent = m;
     b.classList.toggle("on", ex.mode === m);
     b.title = modeLabel(m);
     b.onclick = () => {
@@ -742,7 +1255,7 @@ function renderExerciseRow(day, ex, idx) {
     };
     modeSeg.append(b);
   }
-  modeWrap.append(modeLabelEl, modeSeg);
+  modeWrap.append(modeSeg);
   grid.append(modeWrap);
 
   const targetWrap = labeledInput("Target muscles (optional)", ex.target || "", (v) => { ex.target = v || null; });
@@ -750,57 +1263,55 @@ function renderExerciseRow(day, ex, idx) {
   grid.append(targetWrap);
   row.append(grid);
 
-  const details = document.createElement("details");
-  details.className = "ed-details";
-  const summary = document.createElement("summary");
-  summary.textContent = "Details: demo link + cue";
-  const fields = document.createElement("div");
-  fields.className = "fields";
+  const details = el("details", "ed-details");
+  const summary = el("summary", null, "Details: demo, cue, beginner hint, alt version");
+  const fields = el("div", "fields");
   fields.append(
     labeledInput("Demo URL (optional, YouTube or .gif/.mp4)", ex.demo_url || "", (v) => { ex.demo_url = v || null; }),
     labeledInput("Cue (optional, one line)", ex.cue || "", (v) => { ex.cue = v || null; }),
+    labeledInput("Beginner hint (optional, e.g. Start light: 20–30 lb each hand)", ex.beginner || "", (v) => { ex.beginner = v || null; }),
+    labeledInput("Alt version label (optional, e.g. Smith machine version)", ex.alt?.label || "", (v) => {
+      if (!v && !ex.alt?.demo_url) ex.alt = null;
+      else ex.alt = { label: v, demo_url: ex.alt?.demo_url || "" };
+    }),
+    labeledInput("Alt version demo URL (required if label set)", ex.alt?.demo_url || "", (v) => {
+      if (!v && !ex.alt?.label) ex.alt = null;
+      else ex.alt = { label: ex.alt?.label || "", demo_url: v };
+    }),
   );
   details.append(summary, fields);
   row.append(details);
 
   repsBtn.onclick = () => {
     if (ex.duration_seconds != null) {
-      ex.duration_seconds = null;
-      ex.reps_min = 10;
-      ex.reps_max = 10;
+      ex.duration_seconds = null; ex.reps_min = 10; ex.reps_max = 10;
       renderEditorDay();
     }
   };
   timedBtn.onclick = () => {
     if (ex.duration_seconds == null) {
-      ex.reps_min = null;
-      ex.reps_max = null;
-      ex.duration_seconds = 30;
+      ex.reps_min = null; ex.reps_max = null; ex.duration_seconds = 30;
       renderEditorDay();
     }
   };
 
-  const actions = document.createElement("div");
-  actions.className = "row-actions";
-  const up = document.createElement("button");
+  const actions = el("div", "row-actions");
+  const up = el("button", null, "↑ Move up");
   up.type = "button";
-  up.textContent = "↑ Move up";
   up.disabled = idx === 0;
   up.onclick = () => {
     [day.exercises[idx - 1], day.exercises[idx]] = [day.exercises[idx], day.exercises[idx - 1]];
     renderEditorDay();
   };
-  const down = document.createElement("button");
+  const down = el("button", null, "↓ Move down");
   down.type = "button";
-  down.textContent = "↓ Move down";
   down.disabled = idx === day.exercises.length - 1;
   down.onclick = () => {
     [day.exercises[idx + 1], day.exercises[idx]] = [day.exercises[idx], day.exercises[idx + 1]];
     renderEditorDay();
   };
-  const dup = document.createElement("button");
+  const dup = el("button", null, "⧉ Duplicate");
   dup.type = "button";
-  dup.textContent = "⧉ Duplicate";
   dup.onclick = () => {
     const copy = JSON.parse(JSON.stringify(ex));
     copy.name = copy.name ? `${copy.name} (copy)` : "";
@@ -815,62 +1326,57 @@ function renderExerciseRow(day, ex, idx) {
 $("ed-plan-name").addEventListener("input", () => {
   if (state.editor) state.editor.draft.name = $("ed-plan-name").value;
 });
-
+$("ed-template-apply").addEventListener("click", async () => {
+  const t = TEMPLATES.find((x) => x.id === $("ed-template").value);
+  if (!t) return;
+  const ok = window.confirm(
+    `Replace your current draft with the ${t.name} starter?\n\n` +
+    `This swaps the whole plan in the editor. Nothing is saved until you preview and confirm, ` +
+    `and your logged sets, visits, and streak are not touched.`);
+  if (!ok) return;
+  try {
+    const plan = await fetchTemplate(t);
+    state.editor = { draft: plan, dayKey: plan.days[0].key };
+    $("ed-errors").classList.add("hidden");
+    renderEditor();
+    showToast(`${t.name} loaded — review, then Save.`);
+  } catch {
+    showBanner("Couldn't load that template. Check your connection and try again.");
+  }
+});
 $("ed-add-day").addEventListener("click", () => {
   const { draft } = state.editor;
-  if (draft.days.length >= 7) {
-    showToast("A plan has at most 7 days.");
-    return;
-  }
+  if (draft.days.length >= 7) { showToast("A plan has at most 7 days."); return; }
   let n = draft.days.length + 1;
   let key = `d${n}`;
-  while (draft.days.some((d) => d.key === key)) {
-    n += 1;
-    key = `d${n}`;
-  }
-  draft.days.push({
-    key,
-    label: `Day ${n}`,
-    title: "New day",
-    note: null,
-    exercises: [blankExercise()],
-    finisher: null,
-  });
+  while (draft.days.some((d) => d.key === key)) { n += 1; key = `d${n}`; }
+  draft.days.push({ key, label: `Day ${n}`, title: "New day", note: null, exercises: [blankExercise()], finisher: null });
   state.editor.dayKey = key;
   renderEditor();
 });
-
 $("ed-del-day").addEventListener("click", () => {
   const { draft } = state.editor;
-  if (draft.days.length <= 1) {
-    showToast("A plan needs at least 1 day.");
-    return;
-  }
+  if (draft.days.length <= 1) { showToast("A plan needs at least 1 day."); return; }
   const day = editorDay();
   if (!window.confirm(`Delete ${day.label} (${day.title}) with its ${day.exercises.length} exercises?`)) return;
   draft.days = draft.days.filter((d) => d.key !== day.key);
   state.editor.dayKey = draft.days[0].key;
   renderEditor();
 });
-
 $("ed-cancel").addEventListener("click", async () => {
   state.editor = null;
   await loadPlanAndProgress();
 });
-
 function showEditorErrors(errors) {
   const box = $("ed-errors");
   const list = $("ed-errors-list");
   list.innerHTML = "";
   for (const e of errors) {
-    const li = document.createElement("li");
-    li.textContent = `${e.path || "(plan)"}: ${e.message}`;
-    list.append(li);
+    list.append(el("li", null, `${e.path || "(plan)"}: ${e.message}`));
   }
   box.classList.remove("hidden");
   window.scrollTo({ top: 0 });
 }
-
 async function validateWithServer(plan) {
   const { status, data } = await api("/api/me/plan", {
     method: "POST",
@@ -879,24 +1385,17 @@ async function validateWithServer(plan) {
   if (status === 200 && data && data.ok) return { ok: true, errors: [] };
   return { ok: false, errors: (data && data.errors) || [{ path: "", message: "validation failed" }] };
 }
-
 $("ed-save").addEventListener("click", async () => {
   const draft = state.editor.draft;
   draft.name = $("ed-plan-name").value.trim();
   const client = validatePlanClient(draft);
-  if (!client.ok) {
-    showEditorErrors(client.errors);
-    return;
-  }
+  if (!client.ok) { showEditorErrors(client.errors); return; }
   $("ed-errors").classList.add("hidden");
   const btn = $("ed-save");
   btn.disabled = true;
   try {
     const server = await validateWithServer(draft);
-    if (!server.ok) {
-      showEditorErrors(server.errors);
-      return;
-    }
+    if (!server.ok) { showEditorErrors(server.errors); return; }
     openPreview(draft);
   } catch {
     showBanner("Couldn't reach the server to validate the plan. Try again.");
@@ -906,19 +1405,12 @@ $("ed-save").addEventListener("click", async () => {
 });
 
 // ---------- JSON import ----------
-
-$("import-toggle").addEventListener("click", () => {
-  $("import-panel").classList.toggle("hidden");
-});
-
+$("import-toggle").addEventListener("click", () => $("import-panel").classList.toggle("hidden"));
 $("import-file-btn").addEventListener("click", () => $("import-file").click());
-
 $("import-file").addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0];
-  if (!f) return;
-  $("import-text").value = await f.text();
+  if (f) $("import-text").value = await f.text();
 });
-
 $("import-validate").addEventListener("click", async () => {
   const errEl = $("import-error");
   errEl.classList.add("hidden");
@@ -930,24 +1422,18 @@ $("import-validate").addEventListener("click", async () => {
     errEl.classList.remove("hidden");
     return;
   }
-  const client = validatePlanClient(parsed);
-  if (!client.ok) {
-    // Load it into the editor so the user can fix the flagged fields there.
+  const loadIntoEditor = (errors) => {
     state.editor = { draft: parsed, dayKey: parsed.days && parsed.days[0] ? parsed.days[0].key : "d1" };
     renderEditor();
-    showEditorErrors(client.errors);
-    return;
-  }
+    showEditorErrors(errors);
+  };
+  const client = validatePlanClient(parsed);
+  if (!client.ok) { loadIntoEditor(client.errors); return; }
   const btn = $("import-validate");
   btn.disabled = true;
   try {
     const server = await validateWithServer(parsed);
-    if (!server.ok) {
-      state.editor = { draft: parsed, dayKey: parsed.days[0].key };
-      renderEditor();
-      showEditorErrors(server.errors);
-      return;
-    }
+    if (!server.ok) { loadIntoEditor(server.errors); return; }
     openPreview(parsed);
   } catch {
     errEl.textContent = "Couldn't reach the server to validate. Try again.";
@@ -957,19 +1443,16 @@ $("import-validate").addEventListener("click", async () => {
   }
 });
 
-// ---------- Preview -> confirm -> save ----------
-
+// ---------- preview -> confirm -> save ----------
 function openPreview(plan) {
   state.previewPlan = JSON.parse(JSON.stringify(plan));
+  state.previewDayKey = plan.days[0].key;
   const tabs = $("pv-day-tabs");
   tabs.innerHTML = "";
-  const firstKey = plan.days[0].key;
-  state.previewDayKey = firstKey;
   plan.days.forEach((day) => {
-    const b = document.createElement("button");
+    const b = el("button", "daytab" + (day.key === state.previewDayKey ? " active" : ""));
     b.type = "button";
-    b.className = "daytab" + (day.key === firstKey ? " active" : "");
-    b.textContent = day.label;
+    b.append(el("small", null, day.title), document.createTextNode(day.label));
     b.onclick = () => {
       state.previewDayKey = day.key;
       tabs.querySelectorAll(".daytab").forEach((x) => x.classList.toggle("active", x === b));
@@ -980,80 +1463,61 @@ function openPreview(plan) {
   renderPreviewDay(plan.days[0]);
   showOnly("view-preview");
 }
-
 function renderPreviewDay(day) {
   const wrap = $("pv-day-content");
   wrap.innerHTML = "";
-  const title = document.createElement("h3");
-  title.textContent = `${day.label} — ${day.title}`;
-  wrap.append(title);
-  if (day.note) {
-    const n = document.createElement("p");
-    n.className = "small";
-    n.textContent = day.note;
-    wrap.append(n);
-  }
-  day.exercises.forEach((ex) => {
-    const card = document.createElement("div");
-    card.className = "card ex";
-    const head = document.createElement("div");
-    head.className = "ex-head";
+  const head = el("div", "day-head");
+  head.append(el("div", "day-kicker", day.label));
+  head.append(el("h3", "day-title", day.title));
+  if (day.note) head.append(el("div", "day-note", day.note));
+  wrap.append(head);
+  day.exercises.forEach((ex, idx) => {
+    const card = el("div", "card ex");
+    const cardHead = el("div", "ex-head");
+    cardHead.append(el("div", "idx", String(idx + 1).padStart(2, "0")));
     const imgSrc = muscleImageFor(ex.target);
     if (imgSrc) {
+      const diag = el("div", "diagram");
       const img = document.createElement("img");
       img.className = "muscle";
       img.src = imgSrc;
       img.alt = `${muscleGroupFor(ex.target)} muscles`;
       img.loading = "lazy";
-      head.append(img);
+      diag.append(img);
+      cardHead.append(diag);
     }
-    const info = document.createElement("div");
-    info.className = "ex-info";
-    const name = document.createElement("div");
-    name.className = "ex-name";
-    name.textContent = ex.name;
-    info.append(name);
-    const meta = document.createElement("div");
-    meta.className = "ex-meta";
-    meta.textContent = `${formatSetsReps(ex)} · rest ${formatRest(ex.rest_seconds)} · ${modeLabel(ex.mode)}`;
-    info.append(meta);
-    if (ex.target) {
-      const t = document.createElement("div");
-      t.className = "ex-target";
-      t.textContent = ex.target;
-      info.append(t);
-    }
-    if (ex.cue) {
-      const c = document.createElement("div");
-      c.className = "ex-cue";
-      c.textContent = ex.cue;
-      info.append(c);
-    }
+    const info = el("div", "ex-info");
+    info.append(el("h3", "ex-name", ex.name));
+    const metrics = el("div", "metrics");
+    metrics.append(el("span", "pill sr", formatSetsReps(ex)));
+    if (ex.rest_seconds > 0) metrics.append(el("span", "pill rest", `⏱ rest ${formatRest(ex.rest_seconds)}`));
+    info.append(metrics);
+    if (ex.target) info.append(el("div", "ex-target", ex.target));
+    if (ex.cue) info.append(el("div", "ex-cue", ex.cue));
+    if (ex.beginner) info.append(el("div", "beg", ex.beginner));
     if (ex.demo_url) {
-      const a = document.createElement("a");
-      a.href = ex.demo_url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      a.textContent = "Demo ↗";
-      a.style.fontSize = "14px";
-      info.append(a);
+      const id = youtubeId(ex.demo_url);
+      if (id) {
+        const thumb = document.createElement("img");
+        thumb.src = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+        thumb.alt = `${ex.name} demo thumbnail`;
+        thumb.loading = "lazy";
+        thumb.style.cssText = "width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-top:10px;border:1px solid var(--line2)";
+        info.append(thumb);
+      }
     }
-    head.append(info);
-    card.append(head);
+    if (ex.alt) info.append(el("div", "demo-label", `Alt: ${ex.alt.label}`));
+    cardHead.append(info);
+    card.append(cardHead);
     wrap.append(card);
   });
   if (day.finisher) {
-    const f = document.createElement("div");
-    f.className = "card";
-    const b = document.createElement("b");
-    b.textContent = "Finisher: ";
-    f.append(b, document.createTextNode(day.finisher));
+    const f = el("div", "finisher");
+    f.append(el("b", null, "Finisher "), document.createTextNode(day.finisher));
     wrap.append(f);
   }
 }
-
 $("pv-back").addEventListener("click", () => {
-  // Back to the editor with the same draft (form edits the same object).
   if (state.editor) {
     showOnly("view-editor");
     renderEditor();
@@ -1061,7 +1525,6 @@ $("pv-back").addEventListener("click", () => {
     showOnly("view-tracker");
   }
 });
-
 $("pv-confirm").addEventListener("click", async () => {
   const plan = state.previewPlan;
   const btn = $("pv-confirm");
@@ -1074,6 +1537,8 @@ $("pv-confirm").addEventListener("click", async () => {
     if (status === 200 && data && data.ok) {
       state.previewPlan = null;
       state.editor = null;
+      state.dayKey = null;
+      state.progressCache = null;
       await loadPlanAndProgress();
       showToast("Plan saved.");
     } else if (data && data.errors) {
