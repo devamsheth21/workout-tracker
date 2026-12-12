@@ -73,3 +73,13 @@ test("validate: non-object plan", () => {
   assert.equal(serverValidate(null).ok, false);
   assert.equal(clientValidate("nope").ok, false);
 });
+
+test("validate: all starter templates are valid plans", () => {
+  for (const f of ["starter-plan.json", "plan-4day.json", "plan-3day.json", "plan-2day.json"]) {
+    const plan = JSON.parse(readFileSync(new URL(`../web/${f}`, import.meta.url), "utf8"));
+    const s = serverValidate(plan);
+    const c = clientValidate(plan);
+    assert.equal(s.ok, true, `${f} server: ${JSON.stringify(s.errors)}`);
+    assert.equal(c.ok, true, `${f} client: ${JSON.stringify(c.errors)}`);
+  }
+});

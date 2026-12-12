@@ -18,7 +18,9 @@
           "mode": "bar",
           "demo_url": "https://www.youtube.com/watch?v=gQ3afio08V8",
           "target": "Chest, front delts, triceps",
-          "cue": "Lower to chest, press up without flaring elbows past 75°."
+          "cue": "Lower to chest, press up without flaring elbows past 75°.",
+          "beginner": "Start light: 45–90 lb total (20–40 kg) · start with the empty bar",
+          "alt": null
         },
         {
           "name": "Incline DB Press",
@@ -30,7 +32,12 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=8iPEnn-ltC8",
           "target": "Upper chest, front delts",
-          "cue": "Bench ~30°. Press up and slightly in, don't lock elbows hard."
+          "cue": "Bench ~30°. Press up and slightly in, don't lock elbows hard.",
+          "beginner": "Start light: 20–30 lb each hand (10–14 kg)",
+          "alt": {
+            "label": "Smith machine version",
+            "demo_url": "https://www.youtube.com/watch?v=VXaBbUYMfIs"
+          }
         },
         {
           "name": "DB Shoulder Press",
@@ -42,7 +49,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=k6tzKisR3NY",
           "target": "Shoulders, triceps",
-          "cue": "Press straight overhead, ribs down, no arching."
+          "cue": "Press straight overhead, ribs down, no arching.",
+          "beginner": "Start light: 15–20 lb each hand (7.5–10 kg)",
+          "alt": null
         },
         {
           "name": "DB Lateral Raise",
@@ -54,7 +63,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=Kl3LEzQ5Zqs",
           "target": "Side delts (shoulder width)",
-          "cue": "Slight elbow bend, raise to shoulder height, lead with elbows."
+          "cue": "Slight elbow bend, raise to shoulder height, lead with elbows.",
+          "beginner": "Start light: 10–15 lb each hand (4–6 kg)",
+          "alt": null
         },
         {
           "name": "Cable Triceps Pushdown",
@@ -66,7 +77,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=kiuVA0gs3EI",
           "target": "Triceps",
-          "cue": "Elbows pinned to sides, extend fully, control the way back up."
+          "cue": "Elbows pinned to sides, extend fully, control the way back up.",
+          "beginner": "Start light: 20–35 lb stack (10–16 kg)",
+          "alt": null
         },
         {
           "name": "Cable Fly (crossover)",
@@ -78,7 +91,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=y4RJDSOBEl8",
           "target": "Chest (stretch + squeeze)",
-          "cue": "Pulleys at shoulder height, slight elbow bend — hug a big tree."
+          "cue": "Pulleys at shoulder height, slight elbow bend — hug a big tree.",
+          "beginner": "Start light: 20–30 lb stack (8–14 kg)",
+          "alt": null
         },
         {
           "name": "Plank",
@@ -90,7 +105,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=pSHjTRCQxIw",
           "target": "Core, abs",
-          "cue": "Forearms + toes, straight line hips to shoulders, squeeze hard."
+          "cue": "Forearms + toes, straight line hips to shoulders, squeeze hard.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         }
       ],
       "finisher": "10 min incline treadmill walk — steady pace."
@@ -111,7 +128,9 @@
           "mode": "bar",
           "demo_url": "https://www.youtube.com/watch?v=ultWZbUMPL8",
           "target": "Quads, glutes, core",
-          "cue": "Sit hips back and down, knees track over toes, chest tall."
+          "cue": "Sit hips back and down, knees track over toes, chest tall.",
+          "beginner": "Start light: 45–90 lb total (20–40 kg) · empty bar first, add plates as form holds",
+          "alt": null
         },
         {
           "name": "DB Romanian Deadlift",
@@ -123,7 +142,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=hu3jRvTc_po",
           "target": "Hamstrings, glutes, lower back",
-          "cue": "Soft knees, push hips back, DBs close to legs, flat back."
+          "cue": "Soft knees, push hips back, DBs close to legs, flat back.",
+          "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "alt": null
         },
         {
           "name": "DB Walking Lunge",
@@ -135,7 +156,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=Pbmj6xPo-Hw",
           "target": "Quads, glutes",
-          "cue": "Long step, drop back knee toward floor, push through front heel. Per leg."
+          "cue": "Long step, drop back knee toward floor, push through front heel. Per leg.",
+          "beginner": "Start light: 15–20 lb each hand (6–10 kg)",
+          "alt": null
         },
         {
           "name": "Leg Curl (machine)",
@@ -147,7 +170,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=xdbEG3xGLI8",
           "target": "Hamstrings",
-          "cue": "Curl heels toward glutes, pause at the top, lower slow."
+          "cue": "Curl heels toward glutes, pause at the top, lower slow.",
+          "beginner": "Start light: 35–55 lb stack (15–25 kg)",
+          "alt": null
         },
         {
           "name": "DB Standing Calf Raise",
@@ -159,7 +184,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=wdOkFomQNp8",
           "target": "Calves",
-          "cue": "Full stretch at the bottom, rise as high onto the toes as you can."
+          "cue": "Full stretch at the bottom, rise as high onto the toes as you can.",
+          "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "alt": null
         },
         {
           "name": "Hanging Knee Raise (rig bar)",
@@ -171,7 +198,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=Fl8rJJ7mZJM",
           "target": "Lower abs, hip flexors",
-          "cue": "Lift knees to chest without swinging, control the lower."
+          "cue": "Lift knees to chest without swinging, control the lower.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         }
       ],
       "finisher": "10 min bike intervals — 1 min hard / 1 min easy ×5."
@@ -192,7 +221,9 @@
           "mode": "stack",
           "demo_url": null,
           "target": "Conditioning, fat loss",
-          "cue": "1 min hard / 2 min easy, repeat 8× (~24 min)."
+          "cue": "1 min hard / 2 min easy, repeat 8× (~24 min).",
+          "beginner": null,
+          "alt": null
         },
         {
           "name": "Plank",
@@ -204,7 +235,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=pSHjTRCQxIw",
           "target": "Core, abs",
-          "cue": "Straight line, braced core — same as Day 1."
+          "cue": "Straight line, braced core — same as Day 1.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         },
         {
           "name": "Bicycle Crunch",
@@ -216,7 +249,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=wpRI3xBhJmo",
           "target": "Abs, obliques",
-          "cue": "Slow and controlled, elbow to opposite knee, don't yank the neck."
+          "cue": "Slow and controlled, elbow to opposite knee, don't yank the neck.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         },
         {
           "name": "Russian Twist",
@@ -228,7 +263,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=aRUMRbl7KS4",
           "target": "Obliques (love-handle area)",
-          "cue": "Lean back slightly, rotate from the ribs, add a plate once easy."
+          "cue": "Lean back slightly, rotate from the ribs, add a plate once easy.",
+          "beginner": "Start light: bodyweight · add a light plate once it's easy",
+          "alt": null
         },
         {
           "name": "Side Plank",
@@ -240,7 +277,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=44ND4bOB-T0",
           "target": "Obliques, deep core",
-          "cue": "Hits the love-handle area — stack hips, don't let them sag. Per side."
+          "cue": "Hits the love-handle area — stack hips, don't let them sag. Per side.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         }
       ],
       "finisher": "Optional: 10 min easy incline walk if energy's left."
@@ -261,7 +300,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=CAwf7n6Luuc",
           "target": "Lats, upper back, biceps",
-          "cue": "Pull to upper chest, lead with elbows, full stretch back."
+          "cue": "Pull to upper chest, lead with elbows, full stretch back.",
+          "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "alt": null
         },
         {
           "name": "Cable Seated Row",
@@ -273,7 +314,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=wAU8VdcRAMQ",
           "target": "Mid-back, lats, biceps",
-          "cue": "Chest up, pull to lower ribs, squeeze shoulder blades."
+          "cue": "Chest up, pull to lower ribs, squeeze shoulder blades.",
+          "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "alt": null
         },
         {
           "name": "Cable Face Pull",
@@ -285,7 +328,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=IeOqdw9WI90",
           "target": "Rear delts, upper back (posture)",
-          "cue": "Pull rope to face height, elbows high, rotate at the finish."
+          "cue": "Pull rope to face height, elbows high, rotate at the finish.",
+          "beginner": "Start light: 20–35 lb stack (10–16 kg)",
+          "alt": null
         },
         {
           "name": "DB Hammer Curl",
@@ -297,7 +342,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=VqoFbCmRyyk",
           "target": "Biceps, forearms",
-          "cue": "Palms facing in the whole rep, elbows pinned, no swinging."
+          "cue": "Palms facing in the whole rep, elbows pinned, no swinging.",
+          "beginner": "Start light: 15–20 lb each hand (7.5–10 kg)",
+          "alt": null
         },
         {
           "name": "DB Bicep Curl",
@@ -309,7 +356,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=MKWBV29S6c0",
           "target": "Biceps",
-          "cue": "Palms up, full range, squeeze at the top, lower slow."
+          "cue": "Palms up, full range, squeeze at the top, lower slow.",
+          "beginner": "Start light: 15–20 lb each hand (6–9 kg)",
+          "alt": null
         },
         {
           "name": "Push-up",
@@ -321,7 +370,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=EGShi0FcidE",
           "target": "Chest, front delts, triceps",
-          "cue": "To failure — as many good reps as you can. Straight line head to heels, elbows ~45°, chest nearly to the floor."
+          "cue": "To failure — as many good reps as you can. Straight line head to heels, elbows ~45°, chest nearly to the floor.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         }
       ],
       "finisher": "10 min steady bike or StairMaster, moderate pace."
@@ -342,7 +393,9 @@
           "mode": "stack",
           "demo_url": "https://www.youtube.com/watch?v=uM86QE59Tgc",
           "target": "Quads",
-          "cue": "Extend fully, squeeze at the top, lower under control."
+          "cue": "Extend fully, squeeze at the top, lower under control.",
+          "beginner": "Start light: 35–55 lb stack (15–25 kg)",
+          "alt": null
         },
         {
           "name": "DB Glute Bridge (floor)",
@@ -354,7 +407,9 @@
           "mode": "bar",
           "demo_url": "https://www.youtube.com/watch?v=cruqsnAyU6A",
           "target": "Glutes, hamstrings",
-          "cue": "Back flat on the floor, drive hips up, squeeze glutes hard at the top."
+          "cue": "Back flat on the floor, drive hips up, squeeze glutes hard at the top.",
+          "beginner": "Start light: 20–45 lb total (10–20 kg) · one dumbbell across the hips",
+          "alt": null
         },
         {
           "name": "DB Reverse Lunge (stationary)",
@@ -366,7 +421,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=mJilHWIBWO8",
           "target": "Quads, glutes (single leg)",
-          "cue": "Step back, not forward — front knee stays over the ankle. Per leg."
+          "cue": "Step back, not forward — front knee stays over the ankle. Per leg.",
+          "beginner": "Start light: 15–20 lb each hand (6–10 kg) · bodyweight first, then light dumbbells",
+          "alt": null
         },
         {
           "name": "DB Standing Calf Raise",
@@ -378,7 +435,9 @@
           "mode": "each",
           "demo_url": "https://www.youtube.com/watch?v=wdOkFomQNp8",
           "target": "Calves",
-          "cue": "Full stretch, full squeeze at the top — same as Day 2."
+          "cue": "Full stretch, full squeeze at the top — same as Day 2.",
+          "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "alt": null
         },
         {
           "name": "Hanging Leg Raise (rig bar)",
@@ -390,7 +449,9 @@
           "mode": "bw",
           "demo_url": "https://www.youtube.com/watch?v=2n4UqRIJyk4",
           "target": "Lower abs, core",
-          "cue": "Straighter legs than the knee-raise — keep the swing out of it."
+          "cue": "Straighter legs than the knee-raise — keep the swing out of it.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
         }
       ],
       "finisher": "10–15 min incline walk or light jog if you skip cardio."

@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "name": "2-Day Split",
+  "days": [
+    {
+      "key": "a",
+      "label": "Day A",
+      "title": "Full Body A (Push emphasis)",
+      "note": "5 min easy row/bike + 1 light warm-up set of the first two lifts.",
+      "exercises": [
+        {
+          "name": "Bench Press",
+          "sets": 4,
+          "reps_min": 6,
+          "reps_max": 8,
+          "duration_seconds": null,
+          "rest_seconds": 120,
+          "mode": "bar",
+          "demo_url": "https://www.youtube.com/watch?v=gQ3afio08V8",
+          "target": "Chest, triceps, front delts",
+          "cue": "Squeeze shoulder blades down and back, bar to lower chest.",
+          "beginner": "Start light: 45–90 lb total (20–40 kg) · start with the empty bar",
+          "alt": null
+        },
+        {
+          "name": "Back Squat",
+          "sets": 4,
+          "reps_min": 6,
+          "reps_max": 8,
+          "duration_seconds": null,
+          "rest_seconds": 120,
+          "mode": "bar",
+          "demo_url": "https://www.youtube.com/watch?v=ultWZbUMPL8",
+          "target": "Quads, glutes, core",
+          "cue": "Brace hard, sit between your hips, knees track over toes.",
+          "beginner": "Start light: 45–90 lb total (20–40 kg) · empty bar first, add plates as form holds",
+          "alt": null
+        },
+        {
+          "name": "Lat Pulldown",
+          "sets": 3,
+          "reps_min": 8,
+          "reps_max": 10,
+          "duration_seconds": null,
+          "rest_seconds": 90,
+          "mode": "stack",
+          "demo_url": "https://www.youtube.com/watch?v=CAwf7n6Luuc",
+          "target": "Lats, upper back, biceps",
+          "cue": "Pull elbows down toward your back pockets, chest proud.",
+          "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "alt": null
+        },
+        {
+          "name": "DB Shoulder Press",
+          "sets": 3,
+          "reps_min": 8,
+          "reps_max": 10,
+          "duration_seconds": null,
+          "rest_seconds": 90,
+          "mode": "each",
+          "demo_url": "https://www.youtube.com/watch?v=k6tzKisR3NY",
+          "target": "Front/side delts, triceps",
+          "cue": "Ribs down, press up and slightly in until arms lock.",
+          "beginner": "Start light: 15–20 lb each hand (7.5–10 kg)",
+          "alt": null
+        },
+        {
+          "name": "Leg Curl (machine)",
+          "sets": 3,
+          "reps_min": 10,
+          "reps_max": 12,
+          "duration_seconds": null,
+          "rest_seconds": 60,
+          "mode": "stack",
+          "demo_url": "https://www.youtube.com/watch?v=xdbEG3xGLI8",
+          "target": "Hamstrings",
+          "cue": "Curl heels to glutes, no hip lifting off the pad.",
+          "beginner": "Start light: 35–55 lb stack (15–25 kg)",
+          "alt": null
+        },
+        {
+          "name": "Hanging Knee Raise",
+          "sets": 3,
+          "reps_min": 10,
+          "reps_max": 15,
+          "duration_seconds": null,
+          "rest_seconds": 60,
+          "mode": "bw",
+          "demo_url": "https://www.youtube.com/watch?v=Fl8rJJ7mZJM",
+          "target": "Lower abs, hip flexors",
+          "cue": "Curl knees up by rolling the pelvis, don't just swing legs.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
+        }
+      ],
+      "finisher": "Optional: 2 × 30–45s Plank to finish tight through the midline."
+    },
+    {
+      "key": "b",
+      "label": "Day B",
+      "title": "Full Body B (Pull / hinge emphasis)",
+      "note": "5 min brisk walk/bike + light warm-up set of the RDL and incline press.",
+      "exercises": [
+        {
+          "name": "DB Romanian Deadlift",
+          "sets": 4,
+          "reps_min": 6,
+          "reps_max": 8,
+          "duration_seconds": null,
+          "rest_seconds": 120,
+          "mode": "each",
+          "demo_url": "https://www.youtube.com/watch?v=hu3jRvTc_po",
+          "target": "Hamstrings, glutes, back",
+          "cue": "Push hips back, dumbbells glide down the thighs.",
+          "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "alt": null
+        },
+        {
+          "name": "Incline DB Press",
+          "sets": 4,
+          "reps_min": 8,
+          "reps_max": 10,
+          "duration_seconds": null,
+          "rest_seconds": 90,
+          "mode": "each",
+          "demo_url": "https://www.youtube.com/watch?v=8iPEnn-ltC8",
+          "target": "Upper chest, front delts, triceps",
+          "cue": "30–45° bench, press up and slightly together.",
+          "beginner": "Start light: 20–30 lb each hand (10–14 kg)",
+          "alt": {
+            "label": "Smith machine version",
+            "demo_url": "https://www.youtube.com/watch?v=VXaBbUYMfIs"
+          }
+        },
+        {
+          "name": "Cable Seated Row",
+          "sets": 4,
+          "reps_min": 8,
+          "reps_max": 10,
+          "duration_seconds": null,
+          "rest_seconds": 90,
+          "mode": "stack",
+          "demo_url": "https://www.youtube.com/watch?v=wAU8VdcRAMQ",
+          "target": "Mid-back, lats, biceps",
+          "cue": "Chest tall, pull to the belly, squeeze shoulder blades.",
+          "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "alt": null
+        },
+        {
+          "name": "DB Walking Lunge",
+          "sets": 3,
+          "reps_min": 10,
+          "reps_max": 12,
+          "duration_seconds": null,
+          "rest_seconds": 90,
+          "mode": "each",
+          "demo_url": "https://www.youtube.com/watch?v=Pbmj6xPo-Hw",
+          "target": "Quads, glutes, balance",
+          "cue": "Long steps, back knee toward the floor, torso tall. Per leg.",
+          "beginner": "Start light: 15–20 lb each hand (6–10 kg)",
+          "alt": null
+        },
+        {
+          "name": "DB Lateral Raise",
+          "sets": 3,
+          "reps_min": 12,
+          "reps_max": 15,
+          "duration_seconds": null,
+          "rest_seconds": 60,
+          "mode": "each",
+          "demo_url": "https://www.youtube.com/watch?v=Kl3LEzQ5Zqs",
+          "target": "Side delts (shoulder width)",
+          "cue": "Lead with elbows, raise to shoulder height, no swing.",
+          "beginner": "Start light: 10–15 lb each hand (4–6 kg)",
+          "alt": null
+        },
+        {
+          "name": "Side Plank",
+          "sets": 3,
+          "reps_min": null,
+          "reps_max": null,
+          "duration_seconds": 30,
+          "rest_seconds": 45,
+          "mode": "bw",
+          "demo_url": "https://www.youtube.com/watch?v=44ND4bOB-T0",
+          "target": "Obliques, lateral core",
+          "cue": "Stack hips, drive them up in a straight line. Per side.",
+          "beginner": "Start light: bodyweight",
+          "alt": null
+        }
+      ],
+      "finisher": "Optional: 2 × 20 Bicycle Crunch, slow and controlled."
+    }
+  ]
+}
