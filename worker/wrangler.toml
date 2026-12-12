@@ -1,9 +1,8 @@
 # wrangler.toml — workout-tracker
 # Deploy with: npx wrangler deploy (run from this worker/ directory)
-# One-time setup (see docs/deploy.md): D1 database created and schema
-# applied Dec 2026. Still to set for magic-link email:
-#   npx wrangler secret put RESEND_API_KEY
-#   npx wrangler secret put MAIL_FROM   (a Resend-verified sender, e.g. "Workout Tracker <login@yourdomain.com>")
+# Deploys run via GitHub Actions on push to main (.github/workflows/deploy.yml).
+# One-time setup (see docs/deploy.md): D1 database created, schema applied,
+# email secrets set (BREVO_API_KEY / RESEND_API_KEY + MAIL_FROM), Dec 2026.
 
 name = "tracker"
 main = "worker.js"
@@ -13,6 +12,7 @@ compatibility_date = "2026-12-01"
 # by worker.js; every other path falls through to these assets.
 [assets]
 directory = "../web"
+binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
