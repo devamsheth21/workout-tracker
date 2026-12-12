@@ -12,6 +12,7 @@ import {
   muscleImageFor,
   muscleGroupFor,
   EXERCISE_SUGGESTIONS,
+  buildImportPrompt,
 } from "./planfmt.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1406,6 +1407,25 @@ $("ed-save").addEventListener("click", async () => {
 
 // ---------- JSON import ----------
 $("import-toggle").addEventListener("click", () => $("import-panel").classList.toggle("hidden"));
+$("import-copy-prompt").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const original = btn.textContent;
+  const txt = buildImportPrompt();
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("no clipboard");
+    await navigator.clipboard.writeText(txt);
+    btn.textContent = "✓ Copied — paste into your AI";
+    showToast("Prompt copied. Paste it into your AI with your plan.");
+    setTimeout(() => { btn.textContent = original; }, 3000);
+  } catch {
+    const fb = $("import-prompt-fallback");
+    fb.innerHTML = '<div class="tele-msg" style="margin-top:12px">Select all &amp; copy, then paste into any AI:<textarea rows="10" readonly></textarea></div>';
+    const ta = fb.querySelector("textarea");
+    ta.value = txt;
+    ta.focus();
+    ta.select();
+  }
+});
 $("import-file-btn").addEventListener("click", () => $("import-file").click());
 $("import-file").addEventListener("change", async (e) => {
   const f = e.target.files && e.target.files[0];

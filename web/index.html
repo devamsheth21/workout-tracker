@@ -128,6 +128,11 @@
       </p>
       <p class="small"><button class="linklike" id="import-toggle" type="button">Import JSON (power users)</button> — paste a plan in the v1 JSON format instead of using the form.</p>
       <div id="import-panel" class="hidden">
+        <p class="small">Easiest way: copy this prompt into ChatGPT, Claude, or any AI, add your plan, then paste the JSON it gives you below.</p>
+        <p style="margin-top:8px">
+          <button class="btn small" id="import-copy-prompt" type="button">Copy AI prompt</button>
+        </p>
+        <div id="import-prompt-fallback"></div>
         <label class="small" for="import-text">Plan JSON</label>
         <textarea id="import-text" spellcheck="false" placeholder='{"version": 1, "name": "My plan", "days": [...]}'></textarea>
         <p style="margin-top:8px">

@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { muscleGroupFor, muscleImageFor, formatSetsReps, formatRest, formatDuration } from "../web/js/planfmt.js";
+import { buildImportPrompt } from "../web/js/planfmt.js";
+import { validatePlan } from "../worker/validatePlan.js";
 
 const starter = JSON.parse(readFileSync(new URL("../web/starter-plan.json", import.meta.url), "utf8"));
 
@@ -58,4 +60,16 @@ test("formatSetsReps / formatRest / formatDuration", () => {
   assert.equal(formatRest(0), "—");
   assert.equal(formatDuration(45), "45s");
   assert.equal(formatDuration(90), "1:30");
+});
+
+test("buildImportPrompt: example JSON in the prompt passes the real validator", () => {
+  const prompt = buildImportPrompt();
+  const m = prompt.match(/```json\n([\s\S]*?)\n```/);
+  assert.ok(m, "prompt contains a json example");
+  const example = JSON.parse(m[1]);
+  const result = validatePlan(example);
+  assert.deepEqual(result, { ok: true, errors: [] });
+  for (const term of ["reps_min", "duration_seconds", "rest_seconds", "mode", "unknown fields are rejected"]) {
+    assert.ok(prompt.includes(term), `prompt mentions ${term}`);
+  }
 });

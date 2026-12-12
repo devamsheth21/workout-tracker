@@ -128,3 +128,85 @@ export const EXERCISE_SUGGESTIONS = [
   "Mountain Climbers",
   "Interval Cardio",
 ];
+
+// Prompt users paste into their own AI (ChatGPT/Claude/etc.) so it writes
+// their plan in the exact v1 JSON schema the importer validates. Keep the
+// rules and example in sync with worker/validatePlan.js; a test parses the
+// example out of this prompt and validates it.
+export function buildImportPrompt() {
+  return `Convert my workout plan into JSON for my workout tracker app. I will describe or paste my plan after this prompt. If I haven't given you the plan yet, ask me for it (days, exercises, sets, reps) and wait.
+
+Output ONLY the JSON, in a single code block, with no explanation before or after. Follow these rules exactly; the app rejects anything else:
+
+- Top level: {"version": 1, "name": "...", "days": [...]}. No other fields anywhere; unknown fields are rejected.
+- "name": plan name, max 80 characters.
+- "days": 1 to 7 days. Each day: {"key", "label", "title", "exercises"} plus optional "note" and "finisher" (max 200 chars each).
+  - "key": unique slug, lowercase letters/digits/hyphens, e.g. "day-1".
+  - "label": short tab label, e.g. "Day 1" (max 40 chars).
+  - "title": e.g. "Upper Push + Core" (max 80 chars).
+  - "exercises": 1 to 10 exercises, names unique within the day.
+- Each exercise: {"name", "sets", "rest_seconds", "mode"} plus EITHER reps OR duration, plus optional fields below.
+  - "name": max 80 chars.
+  - "sets": integer 1-10.
+  - Reps: "reps_min" and "reps_max", integers 1-30, reps_max >= reps_min. For a fixed rep count set both equal. For to-failure sets use a range like 8-12.
+  - OR timed: "duration_seconds", integer 10-300 (e.g. plank 50). Never set both reps and duration.
+  - "rest_seconds": integer 0-600 (typical: 60-120).
+  - "mode": how weight is counted. "each" = dumbbells, per hand. "bar" = barbell/smith, total including bar. "stack" = machine/cable stack value. "bw" = bodyweight.
+  - Optional "target": main muscle, e.g. "Chest" (max 80 chars).
+  - Optional "cue": one short form cue (max 200 chars).
+  - Optional "beginner": starting-weight hint, e.g. "Start light: 10-15 lb per hand" (max 120 chars).
+  - Optional "demo_url": only a YouTube watch URL (https://www.youtube.com/watch?v=...) or direct .gif/.mp4 link. Omit if unsure; never invent a video id.
+  - Optional "alt": {"label": "Smith machine version", "demo_url": "..."} for an alternate version of the exercise. Omit unless I asked for one.
+- Use sensible defaults for anything I didn't specify (rest 60-90s, mode by equipment) instead of asking follow-ups.
+- All numbers must be integers, not strings.
+
+Example of the exact format (one day shown; include all my days):
+
+\`\`\`json
+{
+  "version": 1,
+  "name": "My 3-Day Split",
+  "days": [
+    {
+      "key": "day-1",
+      "label": "Day 1",
+      "title": "Upper Push + Core",
+      "note": "Warm up 5 min first",
+      "finisher": "Dead hang 2 x 30s",
+      "exercises": [
+        {
+          "name": "Bench Press",
+          "sets": 3,
+          "reps_min": 8,
+          "reps_max": 10,
+          "rest_seconds": 90,
+          "mode": "bar",
+          "target": "Chest",
+          "cue": "Feet planted, bar to mid-chest",
+          "beginner": "Start light: 45-90 lb total, start with the empty bar"
+        },
+        {
+          "name": "Incline DB Press",
+          "sets": 3,
+          "reps_min": 10,
+          "reps_max": 12,
+          "rest_seconds": 60,
+          "mode": "each",
+          "target": "Chest"
+        },
+        {
+          "name": "Plank",
+          "sets": 3,
+          "duration_seconds": 50,
+          "rest_seconds": 45,
+          "mode": "bw",
+          "target": "Core"
+        }
+      ]
+    }
+  ]
+}
+\`\`\`
+
+Here is my plan:`;
+}
