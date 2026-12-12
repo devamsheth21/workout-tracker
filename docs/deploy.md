@@ -54,15 +54,20 @@ the URL will be `https://workout-tracker.<your-subdomain>.workers.dev`
 
 ## 4. Set the email secrets
 
-In the Resend dashboard, create an API key and verify a sending domain
-(or use Resend's onboarding sender for testing). Then:
+Primary provider is Brevo: its free tier sends 300 emails/day to any
+recipient from a single verified sender address, no domain required.
+Create a free Brevo account, verify your sender email under
+Settings -> Senders, Domains, IPs -> Senders, and create an API key
+under SMTP & API -> API keys. Then:
 
 ```bash
-wrangler secret put RESEND_API_KEY
-wrangler secret put MAIL_FROM   # e.g. "Workout Tracker <login@yourdomain.com>"
+wrangler secret put BREVO_API_KEY
+wrangler secret put MAIL_FROM   # the verified sender, e.g. "Workout Tracker <you@gmail.com>"
 ```
 
-The Worker sends the magic link via the Resend API (`https://api.resend.com/emails`).
+Resend is the fallback if `BREVO_API_KEY` is unset: set `RESEND_API_KEY`
+instead (free tier needs a verified domain to email anyone other than
+the account owner).
 The link is `https://<your-app>/api/auth/verify?token=<token>` and expires
 after 15 minutes; tokens are single-use.
 

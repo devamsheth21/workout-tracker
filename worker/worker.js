@@ -1,13 +1,16 @@
 // worker.js — workout-tracker API (Cloudflare Worker + D1 + Static Assets).
 //
 // Auth: email magic link. Single-use tokens, 15-minute expiry. Session token
-// in an HttpOnly, Secure, SameSite=Lax cookie (30 days). The server stores
+// in an HttpOnly, Secure, SameSite=Lax cookie with a sliding 90-day expiry:
+// activity renews it, so active users stay signed in until they log out.
+// The server stores
 // only token hashes + user_id + expiry. user_id is derived from the cookie
 // on every request and EVERY query is filtered by it; the browser never
 // claims an identity.
 //
-// No secrets in this repo. Email sending uses Resend (free tier) via the
-// RESEND_API_KEY secret; see docs/deploy.md. In dev
+// No secrets in this repo. Email sending uses Brevo (free tier, verified
+// sender, no domain needed) via the BREVO_API_KEY secret, falling back to
+// Resend via RESEND_API_KEY; see docs/deploy.md. In dev
 // (ENVIRONMENT=dev) with no key, the magic link is logged to the console
 // instead of emailed — never enable that in production.
 //
@@ -18,7 +21,8 @@
 import { validatePlan } from "./validatePlan.js";
 
 const SESSION_COOKIE = "session";
-const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
+const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days, sliding
+const SESSION_RENEW_WHEN_REMAINING_SECONDS = 45 * 24 * 60 * 60; // renew past half-life
 const MAGIC_LINK_TTL_MINUTES = 15;
 const MAGIC_LINK_RATE_LIMIT_PER_HOUR = 5;
 
@@ -80,11 +84,34 @@ async function authUser(request, env) {
   if (!raw) return null;
   const hash = await sha256Hex(raw);
   const row = await env.DB.prepare(
-    "SELECT s.user_id AS user_id, u.email AS email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+    "SELECT s.user_id AS user_id, u.email AS email, s.expires_at AS expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
   )
     .bind(hash, nowIso())
     .first();
-  return row ? { id: row.user_id, email: row.email } : null;
+  return row
+    ? { id: row.user_id, email: row.email, sessionRaw: raw, sessionHash: hash, sessionExpiresAt: row.expires_at }
+    : null;
+}
+
+// Sliding session: if less than half the TTL remains, push the expiry out
+// to a full TTL from now and re-issue the cookie. Active users therefore
+// stay signed in indefinitely; only 90 days of inactivity (or logout)
+// ends a session. Renewal failure never breaks the request.
+async function maybeRenewSession(request, env, user, response) {
+  const remainingMs = Date.parse(user.sessionExpiresAt) - Date.now();
+  if (remainingMs >= SESSION_RENEW_WHEN_REMAINING_SECONDS * 1000) return response;
+  try {
+    const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?")
+      .bind(expiresAt, user.sessionHash)
+      .run();
+    const renewed = new Response(response.body, response);
+    renewed.headers.set("Set-Cookie", sessionCookieHeader(user.sessionRaw, request, SESSION_TTL_SECONDS));
+    return renewed;
+  } catch (e) {
+    console.error("session renewal failed", e);
+    return response;
+  }
 }
 
 function requireAuth(user) {
@@ -99,23 +126,41 @@ function isValidDateStr(s) {
   return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
 }
 
+function parseFrom(from) {
+  const m = /^\s*(.*?)\s*<([^>]+)>\s*$/.exec(from || "");
+  if (m) return { name: m[1] || "Workout Tracker", email: m[2].trim() };
+  return { name: "Workout Tracker", email: (from || "").trim() };
+}
+
 async function sendMagicLink(env, email, link) {
   const from = env.MAIL_FROM;
-  const key = env.RESEND_API_KEY;
-  if (key && from) {
-    const res = await fetch("https://api.resend.com/emails", {
+  const subject = "Your workout tracker sign-in link";
+  const html = `<p>Tap the link below to sign in to your workout tracker. It works once and expires in ${MAGIC_LINK_TTL_MINUTES} minutes.</p><p><a href="${link}">${link}</a></p><p>If you did not ask for this, you can ignore this email.</p>`;
+  const text = `Tap the link below to sign in to your workout tracker. It works once and expires in ${MAGIC_LINK_TTL_MINUTES} minutes.\n\n${link}\n\nIf you did not ask for this, you can ignore this email.`;
+  if (env.BREVO_API_KEY && from) {
+    // Brevo free tier: 300/day to any recipient from a single verified
+    // sender address, no domain required.
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from,
-        to: email,
-        subject: "Your workout tracker sign-in link",
-        html: `<p>Tap the link below to sign in to your workout tracker. It works once and expires in ${MAGIC_LINK_TTL_MINUTES} minutes.</p><p><a href="${link}">${link}</a></p><p>If you did not ask for this, you can ignore this email.</p>`,
-      }),
+      headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ sender: parseFrom(from), to: [{ email }], subject, htmlContent: html, textContent: text }),
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      console.error("resend send failed", res.status, text.slice(0, 500));
+      const body = await res.text().catch(() => "");
+      console.error("brevo send failed", res.status, body.slice(0, 500));
+      throw new Error("email_send_failed");
+    }
+    return { sent: true };
+  }
+  if (env.RESEND_API_KEY && from) {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: email, subject, html, text }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error("resend send failed", res.status, body.slice(0, 500));
       throw new Error("email_send_failed");
     }
     return { sent: true };
@@ -410,17 +455,19 @@ export default {
       if (path === "/api/auth/logout" && request.method === "POST") return handleLogout(request, env);
       const authErr = requireAuth(user);
       if (authErr) return authErr;
-      if (path === "/api/auth/me" && request.method === "GET") return json({ ok: true, email: user.email });
-      if (path === "/api/me/plan" && request.method === "GET") return handleGetPlan(request, env, user);
-      if (path === "/api/me/plan" && request.method === "POST") return handlePostPlan(request, env, user);
-      if (path === "/api/me/visits" && request.method === "GET") return handleGetVisits(request, env, user);
-      if (path === "/api/me/visits" && request.method === "POST") return handlePostVisit(request, env, user);
-      if (path === "/api/me/visits" && request.method === "DELETE") return handleDeleteVisit(request, env, user);
-      if (path === "/api/me/sets" && request.method === "GET") return handleGetSets(request, env, user);
-      if (path === "/api/me/sets" && request.method === "POST") return handlePostSet(request, env, user);
-      if (path === "/api/me/sets" && request.method === "DELETE") return handleDeleteSet(request, env, user);
-      if (path === "/api/me/stats" && request.method === "GET") return handleStats(request, env, user);
-      return err(404, "not_found");
+      let response;
+      if (path === "/api/auth/me" && request.method === "GET") response = json({ ok: true, email: user.email });
+      else if (path === "/api/me/plan" && request.method === "GET") response = await handleGetPlan(request, env, user);
+      else if (path === "/api/me/plan" && request.method === "POST") response = await handlePostPlan(request, env, user);
+      else if (path === "/api/me/visits" && request.method === "GET") response = await handleGetVisits(request, env, user);
+      else if (path === "/api/me/visits" && request.method === "POST") response = await handlePostVisit(request, env, user);
+      else if (path === "/api/me/visits" && request.method === "DELETE") response = await handleDeleteVisit(request, env, user);
+      else if (path === "/api/me/sets" && request.method === "GET") response = await handleGetSets(request, env, user);
+      else if (path === "/api/me/sets" && request.method === "POST") response = await handlePostSet(request, env, user);
+      else if (path === "/api/me/sets" && request.method === "DELETE") response = await handleDeleteSet(request, env, user);
+      else if (path === "/api/me/stats" && request.method === "GET") response = await handleStats(request, env, user);
+      else response = err(404, "not_found");
+      return maybeRenewSession(request, env, user, response);
     } catch (e) {
       console.error("worker error", e);
       return err(500, "internal_error");

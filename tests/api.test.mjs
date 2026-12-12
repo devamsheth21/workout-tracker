@@ -169,3 +169,23 @@ test("isolation: user B cannot see user A's plan, visits, or sets", async () => 
   const aliceStill = await call(e, "/api/me/plan", { cookie: alice });
   assert.equal(aliceStill.data.plan.name, "5-Day Split");
 });
+
+test("sliding session: activity renews expiry past half-life", async () => {
+  const e = env();
+  const cookie = await signIn(e, "slider@example.com");
+  const rows = [...e.DB._sessions.values()];
+  assert.equal(rows.length, 1);
+  const day = 24 * 60 * 60 * 1000;
+  // Fresh session (90 days left): no renewal cookie on ordinary requests.
+  const fresh = await call(e, "/api/auth/me", { cookie });
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.headers.get("set-cookie"), null);
+  // Age the session to 10 days remaining: next request renews it.
+  rows[0].expires_at = new Date(Date.now() + 10 * day).toISOString();
+  const renewed = await call(e, "/api/auth/me", { cookie });
+  assert.equal(renewed.status, 200);
+  const setCookie = renewed.headers.get("set-cookie");
+  assert.ok(setCookie && setCookie.includes("Max-Age=7776000"), `renewal cookie: ${setCookie}`);
+  const remainingDays = (Date.parse(rows[0].expires_at) - Date.now()) / day;
+  assert.ok(remainingDays > 89, `expiry pushed out: ${remainingDays} days`);
+});

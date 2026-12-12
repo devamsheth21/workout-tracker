@@ -40,7 +40,7 @@ export function createFakeD1() {
         const s = sessions.get(hash);
         if (!s || s.expires_at <= now) return [];
         const u = usersById.get(s.user_id);
-        return u ? [{ user_id: u.id, email: u.email }] : [];
+        return u ? [{ user_id: u.id, email: u.email, expires_at: s.expires_at }] : [];
       }
       if (q.startsWith("SELECT name, data_json, updated_at FROM plans")) {
         const p = plans.get(args[0]);
@@ -123,6 +123,12 @@ export function createFakeD1() {
         sessions.set(token_hash, { user_id, expires_at, created_at });
         return 1;
       }
+      if (q.startsWith("UPDATE sessions SET expires_at")) {
+        const [expires_at, token_hash] = args;
+        const row = sessions.get(token_hash);
+        if (row) row.expires_at = expires_at;
+        return row ? 1 : 0;
+      }
       if (q.startsWith("DELETE FROM sessions")) {
         return sessions.delete(args[0]) ? 1 : 0;
       }
@@ -158,5 +164,5 @@ export function createFakeD1() {
     return { first, all, run };
   }
 
-  return { prepare: (sql) => ({ bind: (...args) => exec(sql, args) }) };
+  return { prepare: (sql) => ({ bind: (...args) => exec(sql, args) }), _sessions: sessions };
 }
