@@ -33,8 +33,11 @@ make your own.
   exercises, change sets, reps, and rest, add an alternate version of a
   movement (like the smith machine) inside the same card. You preview it
   exactly as it'll look in the tracker before you save.
-- **Bring your own plan.** Paste in a plan as JSON if you'd rather start
-  from your own.
+- **Bring your own plan.** At the top of Edit my plan, copy the AI prompt
+  into ChatGPT, Claude, or any AI with your plan, then paste back the JSON
+  it gives you. You preview it before anything is saved. The same screen
+  lets you switch between the 5/4/3/2-day splits with one tap, or build
+  and edit by hand — your logged history stays either way.
 - **See the muscles.** Each exercise shows a simple diagram of the
   muscles it trains, plus a video demo thumbnail you tap to play.
 

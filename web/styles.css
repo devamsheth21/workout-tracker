@@ -155,9 +155,12 @@ header.app .user button { background: none; border: none; color: var(--ember2); 
 .template-btn .t-days { font-family: var(--disp); font-size: 1.7rem; line-height: 1; color: var(--ember2); flex: 0 0 auto; }
 .template-btn .t-name { font-weight: 700; font-size: .95rem; }
 .template-btn .t-sub { font-size: .76rem; color: var(--muted); margin-top: 2px; }
-.template-switch { margin-top: 14px; padding: 12px; border: 1px dashed var(--line2); border-radius: 14px; }
-.template-switch-row { display: flex; gap: 8px; margin: 6px 0; }
-.template-switch-row select { flex: 1; min-width: 0; }
+.template-btn.current { border-color: rgba(255,90,44,.65); background: linear-gradient(180deg, #2a1a12, var(--panel2)); }
+.template-btn .t-current {
+  margin-left: auto; flex: 0 0 auto; font-size: .66rem; font-weight: 800;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--ember2);
+  border: 1px solid rgba(255,90,44,.5); border-radius: 999px; padding: 4px 9px;
+}
 
 /* ---------- stats chips ---------- */
 .p-sum { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
@@ -453,7 +456,9 @@ details.ed-details .fields { display: grid; gap: 10px; margin-top: 8px; }
 .field-error { color: var(--danger); font-size: 13px; margin-top: 4px; }
 .error-list { background: #2a1214; border: 1px solid var(--danger); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
 .error-list li { font-size: 14px; margin: 2px 0; }
-textarea#import-text { min-height: 180px; font-family: ui-monospace, monospace; font-size: 13px; }
-.linklike { background: none; border: none; color: var(--ember2); padding: 4px 0; font-size: 14px; text-decoration: underline; font-family: var(--body); }
+textarea#import-text { min-height: 150px; font-family: ui-monospace, monospace; font-size: 13px; }
+.ed-section h3 { font-family: var(--disp); font-weight: 400; font-size: 1.25rem; text-transform: uppercase; letter-spacing: .02em; margin-bottom: 6px; }
+.ed-section .template-list { margin-top: 10px; }
+.import-copy { width: 100%; justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }

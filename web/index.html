@@ -76,6 +76,7 @@
         <li><b>Watch the demo</b> before a new movement, and start at the light end of the beginner range until the form feels solid.</li>
         <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
         <li><b>Check Progress</b> for your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
+        <li><b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, tap a 5/4/3/2-day split card to switch, or build and edit by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
 
@@ -123,20 +124,39 @@
     <div id="progress-body"><p class="small">Loading your progress…</p></div>
   </section>
 
-  <!-- Plan editor -->
+  <!-- Plan editor: import first, switch split, then build/edit form -->
   <section id="view-editor" class="hidden" aria-label="Plan editor">
-    <div class="card">
-      <h2>Edit plan</h2>
+    <div class="sheet-head">
+      <h2 class="disp">Edit my plan</h2>
+    </div>
+
+    <div class="card ed-section" id="import-panel">
+      <h3>Import your plan</h3>
+      <p class="small">Bring your own plan: copy the prompt into ChatGPT, Claude, or any AI, add your plan, then paste the JSON it gives you below. You'll preview it before anything is saved.</p>
+      <p style="margin-top:10px">
+        <button class="btn primary import-copy" id="import-copy-prompt" type="button">Copy AI prompt</button>
+      </p>
+      <div id="import-prompt-fallback"></div>
+      <label class="small" for="import-text">Plan JSON</label>
+      <textarea id="import-text" spellcheck="false" placeholder='{"version": 1, "name": "My plan", "days": [...]}'></textarea>
+      <p style="margin-top:8px">
+        <input type="file" id="import-file" accept=".json,application/json" style="display:none">
+        <button class="btn small ghost" id="import-file-btn" type="button">Choose a .json file</button>
+        <button class="btn small" id="import-validate" type="button">Validate &amp; preview</button>
+      </p>
+      <p id="import-error" class="field-error hidden"></p>
+    </div>
+
+    <div class="card ed-section">
+      <h3>Switch split</h3>
+      <p class="small">Busy week? Tap a starter split to load it into the editor below. Nothing is saved until you preview and confirm — your logged sets, visits, and streak are not touched.</p>
+      <div class="template-list" id="ed-template-list"></div>
+    </div>
+
+    <div class="card ed-section" id="ed-form-section">
+      <h3>Build / edit</h3>
       <label class="small" for="ed-plan-name">Plan name</label>
       <input id="ed-plan-name" type="text" maxlength="80">
-      <div class="template-switch">
-        <label class="small" for="ed-template">Switch split</label>
-        <div class="template-switch-row">
-          <select id="ed-template"></select>
-          <button class="btn small ghost" id="ed-template-apply" type="button">Replace with template</button>
-        </div>
-        <p class="small">Replacing swaps the whole draft for that starter split. Nothing is saved until you preview and confirm — your logged sets and visits are not touched.</p>
-      </div>
       <div class="ed-daytabs" id="ed-day-tabs" style="margin-top:12px"></div>
       <div id="ed-day-body"></div>
       <p style="margin-top:12px">
@@ -148,22 +168,6 @@
         <button class="btn primary" id="ed-save" type="button">Save plan — review first</button>
         <button class="btn ghost" id="ed-cancel" type="button">Cancel</button>
       </p>
-      <p class="small"><button class="linklike" id="import-toggle" type="button">Import JSON (power users)</button> — paste a plan in the v1 JSON format instead of using the form.</p>
-      <div id="import-panel" class="hidden">
-        <p class="small">Easiest way: copy this prompt into ChatGPT, Claude, or any AI, add your plan, then paste the JSON it gives you below.</p>
-        <p style="margin-top:8px">
-          <button class="btn small" id="import-copy-prompt" type="button">Copy AI prompt</button>
-        </p>
-        <div id="import-prompt-fallback"></div>
-        <label class="small" for="import-text">Plan JSON</label>
-        <textarea id="import-text" spellcheck="false" placeholder='{"version": 1, "name": "My plan", "days": [...]}'></textarea>
-        <p style="margin-top:8px">
-          <input type="file" id="import-file" accept=".json,application/json" style="display:none">
-          <button class="btn small ghost" id="import-file-btn" type="button">Choose a .json file</button>
-          <button class="btn small" id="import-validate" type="button">Validate &amp; preview</button>
-        </p>
-        <p id="import-error" class="field-error hidden"></p>
-      </div>
     </div>
   </section>
 

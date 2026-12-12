@@ -263,13 +263,45 @@ function renderTemplateList() {
     };
     list.append(b);
   }
-  const sel = $("ed-template");
-  sel.innerHTML = "";
+  renderSwitchSplit();
+}
+// Editor "Switch split" cards: same templates as setup, but tapping one loads
+// it into the editor draft (confirm first) instead of saving immediately.
+function renderSwitchSplit() {
+  const list = $("ed-template-list");
+  if (!list) return;
+  list.innerHTML = "";
+  const draftName = state.editor && state.editor.draft ? state.editor.draft.name : null;
   for (const t of TEMPLATES) {
-    const o = document.createElement("option");
-    o.value = t.id;
-    o.textContent = `${t.name} — ${t.sub}`;
-    sel.append(o);
+    const b = el("button", "template-btn" + (draftName === t.name ? " current" : ""));
+    b.type = "button";
+    const days = el("span", "t-days", t.days);
+    const info = el("span");
+    info.append(el("span", "t-name", t.name), el("div", "t-sub", t.sub));
+    b.append(days, info);
+    if (draftName === t.name) b.append(el("span", "t-current", "Current"));
+    b.onclick = () => applyTemplateToDraft(t, b);
+    list.append(b);
+  }
+}
+async function applyTemplateToDraft(t, btn) {
+  const ok = window.confirm(
+    `Replace your current draft with the ${t.name} starter?\n\n` +
+    `This swaps the whole plan in the editor. Nothing is saved until you preview and confirm, ` +
+    `and your logged sets, visits, and streak are not touched.`);
+  if (!ok) return;
+  if (btn) btn.disabled = true;
+  try {
+    const plan = await fetchTemplate(t);
+    state.editor = { draft: plan, dayKey: plan.days[0].key };
+    $("ed-errors").classList.add("hidden");
+    renderEditor();
+    showToast(`${t.name} loaded — review, then Save.`);
+    $("ed-form-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    showBanner("Couldn't load that template. Check your connection and try again.");
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 $("build-own-btn").addEventListener("click", async () => {
@@ -1073,8 +1105,8 @@ function openEditor(plan) {
   const draft = JSON.parse(JSON.stringify(plan));
   state.editor = { draft, dayKey: draft.days[0].key };
   ensureSuggestionsList();
-  $("import-panel").classList.add("hidden");
   $("import-text").value = "";
+  $("import-prompt-fallback").innerHTML = "";
   $("import-error").classList.add("hidden");
   $("ed-errors").classList.add("hidden");
   showOnly("view-editor");
@@ -1098,6 +1130,7 @@ function editorDay() {
 function renderEditor() {
   const { draft } = state.editor;
   $("ed-plan-name").value = draft.name || "";
+  renderSwitchSplit();
   const tabs = $("ed-day-tabs");
   tabs.innerHTML = "";
   draft.days.forEach((day) => {
@@ -1332,24 +1365,9 @@ function renderExerciseRow(day, ex, idx) {
 }
 
 $("ed-plan-name").addEventListener("input", () => {
-  if (state.editor) state.editor.draft.name = $("ed-plan-name").value;
-});
-$("ed-template-apply").addEventListener("click", async () => {
-  const t = TEMPLATES.find((x) => x.id === $("ed-template").value);
-  if (!t) return;
-  const ok = window.confirm(
-    `Replace your current draft with the ${t.name} starter?\n\n` +
-    `This swaps the whole plan in the editor. Nothing is saved until you preview and confirm, ` +
-    `and your logged sets, visits, and streak are not touched.`);
-  if (!ok) return;
-  try {
-    const plan = await fetchTemplate(t);
-    state.editor = { draft: plan, dayKey: plan.days[0].key };
-    $("ed-errors").classList.add("hidden");
-    renderEditor();
-    showToast(`${t.name} loaded — review, then Save.`);
-  } catch {
-    showBanner("Couldn't load that template. Check your connection and try again.");
+  if (state.editor) {
+    state.editor.draft.name = $("ed-plan-name").value;
+    renderSwitchSplit();
   }
 });
 $("ed-add-day").addEventListener("click", () => {
@@ -1413,7 +1431,6 @@ $("ed-save").addEventListener("click", async () => {
 });
 
 // ---------- JSON import ----------
-$("import-toggle").addEventListener("click", () => $("import-panel").classList.toggle("hidden"));
 $("import-copy-prompt").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   const original = btn.textContent;
@@ -1453,6 +1470,7 @@ $("import-validate").addEventListener("click", async () => {
     state.editor = { draft: parsed, dayKey: parsed.days && parsed.days[0] ? parsed.days[0].key : "d1" };
     renderEditor();
     showEditorErrors(errors);
+    $("ed-form-section").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const client = validatePlanClient(parsed);
   if (!client.ok) { loadIntoEditor(client.errors); return; }
