@@ -106,20 +106,14 @@ h1.brand .brand-sub span {
   background: linear-gradient(90deg, var(--ember), var(--amber));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.hint { margin-top: 14px; color: var(--faint); font-size: .76rem; line-height: 1.5; max-width: 56ch; }
+.brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+header.app .user { font-size: 12px; color: var(--faint); text-align: right; padding-top: 10px; min-width: 0; }
+header.app .user div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 38vw; }
+header.app .user button { background: none; border: none; color: var(--ember2); padding: 6px 0; font-size: 13px; font-weight: 700; }
+.hint { margin-top: 12px; color: var(--faint); font-size: .76rem; line-height: 1.5; }
 .hint b { color: var(--muted); }
-.header-util {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
-}
-.unitbar { display: flex; align-items: center; gap: 10px; flex: none; }
+.unitbar { display: flex; align-items: center; gap: 10px; margin-top: 13px; }
 .unitlabel { font-size: .68rem; color: var(--faint); text-transform: uppercase; letter-spacing: .14em; font-weight: 700; }
-header.app .user {
-  display: flex; align-items: center; gap: 12px; min-width: 0;
-  font-size: 12px; color: var(--faint);
-}
-header.app .user #user-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-header.app .user button { background: none; border: none; color: var(--ember2); padding: 6px 0; font-size: 13px; font-weight: 700; white-space: nowrap; flex: none; }
 .unittoggle { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 3px; }
 .unittoggle button { border: 0; background: transparent; color: var(--muted); font-family: var(--body); font-weight: 800; font-size: .76rem; padding: 8px 20px; border-radius: 8px; cursor: pointer; transition: .15s; }
 .unittoggle button:active { transform: scale(.95); }
