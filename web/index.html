@@ -88,6 +88,19 @@
 
   <!-- Tracker -->
   <section id="view-tracker" class="hidden" aria-label="Workout tracker">
+    <div class="p-sum" id="tracker-stats"></div>
+    <div class="splitbar">
+      <span class="unitlabel" id="split-label">Split</span>
+      <div class="unittoggle splittoggle" id="splittoggle" role="group" aria-labelledby="split-label">
+        <button type="button" data-slot="5">5-day</button>
+        <button type="button" data-slot="4">4-day</button>
+        <button type="button" data-slot="3">3-day</button>
+        <button type="button" data-slot="2">2-day</button>
+      </div>
+    </div>
+    <nav class="daytabs" id="day-tabs" role="tablist" aria-label="Workout days"></nav>
+    <div id="day-content"></div>
+
     <details class="guide card" id="howto">
       <summary>How to use FORGE</summary>
       <ol class="steps">
@@ -101,18 +114,6 @@
         <li><b>Switch splits with the 5/4/3/2 toggle</b> up top — each split keeps its own saved plan, so a busy-week 3-day never overwrites your 5-day. <b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, or build and edit the current split by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
-    <div class="p-sum" id="tracker-stats"></div>
-    <div class="splitbar">
-      <span class="unitlabel" id="split-label">Split</span>
-      <div class="unittoggle splittoggle" id="splittoggle" role="group" aria-labelledby="split-label">
-        <button type="button" data-slot="5">5-day</button>
-        <button type="button" data-slot="4">4-day</button>
-        <button type="button" data-slot="3">3-day</button>
-        <button type="button" data-slot="2">2-day</button>
-      </div>
-    </div>
-    <nav class="daytabs" id="day-tabs" role="tablist" aria-label="Workout days"></nav>
-    <div id="day-content"></div>
 
 
     <div class="footer card">
