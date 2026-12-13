@@ -120,3 +120,25 @@ MailChannels `EmailMessage` API. This is documented, not implemented —
 Resend is the default because its API is a single HTTP call and its free
 tier is enough for a small tracker. If you switch, keep the same
 `sendMagicLinkEmail(email, link)` signature so nothing else changes.
+
+## Database migrations
+
+Migrations live in `docs/migration-*.sql` and are applied manually against
+the live D1 database (CI does not run them):
+
+```bash
+npx wrangler d1 execute workout-tracker --remote --file=docs/migration-2026-12-12-split-slots.sql
+```
+
+- `migration-2026-12-12.sql` — activity days + body-weight log (applied).
+- `migration-2026-12-12-split-slots.sql` — saved plan per day-split slot
+  (5/4/3/2): creates `split_plans`, adds `users.active_slot`, backfills
+  each user's current plan into its slot. **Apply right after deploying
+  the matching Worker.** The Worker feature-detects the new table/column
+  and falls back to legacy single-plan behavior until the migration
+  lands, so the brief window is safe; toggling splits just isn't
+  persistent per slot until then. The legacy `plans` table is kept as a
+  mirror of the active slot.
+- Rollback (split slots): redeploy the previous Worker — it reads the
+  `plans` mirror, which is kept current on every save and slot switch.
+  `split_plans` and `users.active_slot` can be left in place.

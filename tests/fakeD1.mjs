@@ -1,12 +1,15 @@
 // fakeD1.mjs — minimal in-memory stand-in for Cloudflare D1, implementing
 // exactly the SQL shapes worker.js uses. Used by tests/api.test.mjs only;
 // never shipped to production.
-export function createFakeD1() {
+export function createFakeD1({ legacy = false } = {}) {
+  // legacy: simulate the pre-migration DB (no split_plans table, no
+  // users.active_slot column) so the Worker's fallback path is testable.
   const usersByEmail = new Map(); // email -> {id, email, created_at}
   const usersById = new Map();
   const tokens = []; // {email, token_hash, expires_at, used, created_at}
   const sessions = new Map(); // token_hash -> {user_id, expires_at, created_at}
   const plans = new Map(); // user_id -> {name, data_json, updated_at}
+  const splitPlans = new Map(); // `${user_id}|${slot}` -> {slot, name, data_json, updated_at}
   const visits = new Set(); // `${user_id}|${date}|${kind}`
   const bodyWeights = new Map(); // `${user_id}|${date}` -> row
   const sets = new Map(); // `${user_id}|${date}|${day_key}|${exercise}|${set_no}` -> row
@@ -90,6 +93,22 @@ export function createFakeD1() {
           .filter((s) => s.user_id === uid && s.weight !== null && s.weight !== undefined)
           .sort((a, b) => b.weight - a.weight)
           .map(({ exercise, weight, reps, date }) => ({ exercise, weight, reps, date }));
+      }
+      if (q.startsWith("SELECT slot FROM split_plans")) {
+        if (legacy) throw new Error("no such table: split_plans");
+        return [...splitPlans.values()].slice(0, 1).map((r) => ({ slot: r.slot }));
+      }
+      if (q.startsWith("SELECT active_slot FROM users")) {
+        if (legacy) throw new Error("no such column: active_slot");
+        const u = usersById.get(args[0]);
+        if (args.length && !u) return [];
+        return [{ active_slot: u ? (u.active_slot ?? null) : null }];
+      }
+      if (q.startsWith("SELECT slot, name, data_json, updated_at FROM split_plans")) {
+        if (legacy) throw new Error("no such table: split_plans");
+        return [...splitPlans.entries()]
+          .filter(([k]) => k.startsWith(args[0] + "|"))
+          .map(([, r]) => ({ ...r }));
       }
       // --- admin stats aggregates (worker.js handleAdminStats) ---
       const visitRows = () =>
@@ -248,6 +267,21 @@ export function createFakeD1() {
         plans.set(user_id, { name, data_json, updated_at });
         return 1;
       }
+      if (q.startsWith("INSERT INTO split_plans") || q.startsWith("INSERT OR IGNORE INTO split_plans")) {
+        if (legacy) throw new Error("no such table: split_plans");
+        const [user_id, slot, name, data_json, updated_at] = args;
+        const k = `${user_id}|${slot}`;
+        if (q.startsWith("INSERT OR IGNORE") && splitPlans.has(k)) return 0;
+        splitPlans.set(k, { slot, name, data_json, updated_at });
+        return 1;
+      }
+      if (q.startsWith("UPDATE users SET active_slot")) {
+        if (legacy) throw new Error("no such column: active_slot");
+        const [slot, id] = args;
+        const u = usersById.get(id);
+        if (u) u.active_slot = slot;
+        return u ? 1 : 0;
+      }
       if (q.startsWith("INSERT OR IGNORE INTO visits")) {
         const [user_id, date, kind] = args;
         const k = `${user_id}|${date}|${kind}`;
@@ -284,5 +318,14 @@ export function createFakeD1() {
     return { first, all, run };
   }
 
-  return { prepare: (sql) => ({ bind: (...args) => exec(sql, args) }), _sessions: sessions };
+  return {
+    prepare: (sql) => ({
+      bind: (...args) => exec(sql, args),
+      // D1 allows running a prepared statement with no binds.
+      first: () => exec(sql, []).first(),
+      all: () => exec(sql, []).all(),
+      run: () => exec(sql, []).run(),
+    }),
+    _sessions: sessions,
+  };
 }

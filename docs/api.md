@@ -24,8 +24,9 @@ query is filtered by that `user_id`.**
 
 | Endpoint | Method | Body | Success | Notes |
 | --- | --- | --- | --- | --- |
-| `/api/me/plan` | GET | — | 200 `{ ok: true, plan: <plan> \| null, name, updated_at }` | One plan per user (Phase 1). |
-| `/api/me/plan` | POST | `{ "plan": <plan>, "dry_run": true? }` | 200 `{ ok: true, valid: true }` for dry_run; `{ ok: true }` on save | Validates server-side against the v1 schema (`docs/schema.md`). Invalid → 400 `{ ok: false, error: "plan_invalid", errors: [{ path, message }] }`. The whole plan is rejected on any error; nothing is partially saved; the current plan stays until the new one validates **and** the user confirms the preview. |
+| `/api/me/plan` | GET | optional `?slot=5\|4\|3\|2` | 200 `{ ok: true, plan: <plan> \| null, name, updated_at, slot, active_slot, slots: [{slot, name, has_plan}] }` | The active split's plan (or the `?slot=` split's, without switching). Each account has four slots (5/4/3/2-day), one saved plan each; untouched slots return `plan: null` and are seeded from the default template by the client on first switch. |
+| `/api/me/plan` | POST | `{ "plan": <plan>, "slot": "5"?, "dry_run": true? }` | 200 `{ ok: true, valid: true }` for dry_run; `{ ok: true, slot, active_slot }` on save | Validates server-side against the v1 schema (`docs/schema.md`). Invalid → 400 `{ ok: false, error: "plan_invalid", errors: [{ path, message }] }`. The whole plan is rejected on any error; nothing is partially saved; the current plan stays until the new one validates **and** the user confirms the preview. | Saves into `slot` (default: the active split; a first-ever save lands in the slot its template name belongs to) and makes it active.
+| `/api/me/plan/active` | POST | `{ "slot": "5"\|"4"\|"3"\|"2" }` | 200 `{ ok: true, slot, active_slot, plan: <plan> \| null, name, slots }` | Switch the active split. `plan: null` means the slot is untouched — the client seeds the default template and POSTs it to `/api/me/plan`. Invalid slot → 400 `invalid_slot`. Sets/visits history is shared across splits. |
 
 ## Visits (hybrid tracking)
 

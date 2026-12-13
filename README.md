@@ -14,7 +14,9 @@ make your own.
   signed in on your phone until you sign out.
 - **Pick a split that fits your week.** 5-day, 4-day, 3-day, or 2-day
   starter plans, each with demos, form cues, and beginner starting-weight
-  hints. Switch splits any time; your logged progress stays yours alone.
+  hints. Flip between splits with the toggle up top — each split keeps
+  its own saved plan, so a busy-week 3-day never overwrites your 5-day.
+  Using just one split is fine; the others wait as defaults.
 - **Just open the app on gym days.** Opening a workout day logs your
   visit automatically. Changed your mind? Undo it within 6 seconds.
 - **Tick exercises, detail optional.** One weight box and one big tick per
@@ -23,7 +25,9 @@ make your own.
   Weights in lb or kg — your choice, remembered on your device.
 - **Rest timer built in.** Tap the rest pill (or tick the exercise done) and
   the countdown beeps and buzzes when it's time for the next set.
-- **Progress, all in one place.** Tap the floating ball: Streak and active-day counts, a month
+- **Progress, all in one place.** Tap the floating ball (drag it out of
+  the way while you scroll; tap it again on Progress to jump back):
+  streak and active-day counts, a month
   calendar you tap to mark days gym, activity (run, sport, hike), or
   clear, sessions-per-week bars, per-lift charts, and a body-weight
   trend. Activity days keep your streak alive.
@@ -37,8 +41,9 @@ make your own.
 - **Bring your own plan.** At the top of Edit my plan, copy the AI prompt
   into ChatGPT, Claude, or any AI with your plan, then paste back the JSON
   it gives you. You preview it before anything is saved. The same screen
-  lets you switch between the 5/4/3/2-day splits with one tap, or build
-  and edit by hand — your logged history stays either way.
+  lets you edit any of your 5/4/3/2-day splits (or reset one to its
+  default starter), or build by hand — your logged history stays
+  either way.
 - **See the muscles.** Each exercise shows a simple diagram of the
   muscles it trains, plus a video demo thumbnail you tap to play.
 

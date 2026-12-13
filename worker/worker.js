@@ -20,6 +20,7 @@
 
 import { validatePlan } from "./validatePlan.js";
 import { isAdminEmail, dayStr, fillDaySeries, funnelSteps } from "./adminStats.js";
+import { SLOTS, isValidSlot, slotForPlanName, normalizeSlot } from "./slots.js";
 
 const SESSION_COOKIE = "session";
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days, sliding
@@ -270,12 +271,106 @@ async function handleLogout(request, env) {
   return json({ ok: true }, 200, { "Set-Cookie": sessionCookieHeader("", request, 0) });
 }
 
-async function handleGetPlan(_request, env, user) {
-  const row = await env.DB.prepare("SELECT name, data_json, updated_at FROM plans WHERE user_id = ?")
-    .bind(user.id)
+// ---------- day-split slots (5/4/3/2) ----------
+// Each account has four slots with one saved plan each; users.active_slot
+// picks the live one. The legacy single-plan `plans` table is kept as a
+// mirror of the active slot (admin stats + rollback read it).
+//
+// Pre-migration fallback: until docs/migration-2026-12-12-split-slots.sql
+// is applied, split_plans / users.active_slot don't exist. Every slot query
+// is feature-detected; without them the API behaves exactly as before
+// (single plan in `plans`), with slot fields synthesized from the plan
+// name so the new frontend still works — toggling just isn't persistent
+// per slot during that brief window.
+const slotsSupportCache = new WeakMap(); // per-DB, so tests can vary it
+async function slotsSupported(env) {
+  if (slotsSupportCache.has(env.DB)) return slotsSupportCache.get(env.DB);
+  let supported;
+  try {
+    await env.DB.prepare("SELECT slot FROM split_plans LIMIT 1").first();
+    await env.DB.prepare("SELECT active_slot FROM users LIMIT 1").first();
+    supported = true;
+  } catch {
+    supported = false;
+  }
+  // Only cache the positive: once the migration lands, a live isolate
+  // must notice without waiting to be recycled.
+  if (supported) slotsSupportCache.set(env.DB, true);
+  return supported;
+}
+
+async function legacyPlanRow(env, userId) {
+  return env.DB.prepare("SELECT name, data_json, updated_at FROM plans WHERE user_id = ?")
+    .bind(userId)
     .first();
-  if (!row) return json({ ok: true, plan: null });
-  return json({ ok: true, plan: JSON.parse(row.data_json), name: row.name, updated_at: row.updated_at });
+}
+
+async function saveLegacyPlan(env, userId, plan) {
+  await env.DB.prepare(
+    "INSERT INTO plans (user_id, name, data_json, updated_at) VALUES (?, ?, ?, ?) " +
+      "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, data_json = excluded.data_json, updated_at = excluded.updated_at",
+  )
+    .bind(userId, plan.name, JSON.stringify(plan), nowIso())
+    .run();
+}
+
+// Returns { supported, activeSlot, rows: Map slot -> row } and lazily
+// migrates a legacy-only plan into its slot (covers users created during
+// the pre-migration window, after the migration lands).
+async function loadSlots(env, user) {
+  if (!(await slotsSupported(env))) {
+    const legacy = await legacyPlanRow(env, user.id);
+    const slot = legacy ? slotForPlanName(legacy.name) : "5";
+    const rows = new Map();
+    if (legacy) rows.set(slot, legacy);
+    return { supported: false, activeSlot: slot, rows };
+  }
+  const { results } = await env.DB.prepare(
+    "SELECT slot, name, data_json, updated_at FROM split_plans WHERE user_id = ?",
+  )
+    .bind(user.id)
+    .all();
+  const rows = new Map(results.map((r) => [r.slot, r]));
+  const userRow = await env.DB.prepare("SELECT active_slot FROM users WHERE id = ?").bind(user.id).first();
+  let activeSlot = normalizeSlot(userRow?.active_slot);
+  if (rows.size === 0) {
+    const legacy = await legacyPlanRow(env, user.id);
+    if (legacy) {
+      activeSlot = slotForPlanName(legacy.name);
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO split_plans (user_id, slot, name, data_json, updated_at) VALUES (?, ?, ?, ?, ?)",
+      )
+        .bind(user.id, activeSlot, legacy.name, legacy.data_json, legacy.updated_at)
+        .run();
+      await env.DB.prepare("UPDATE users SET active_slot = ? WHERE id = ?").bind(activeSlot, user.id).run();
+      rows.set(activeSlot, legacy);
+    }
+  }
+  return { supported: true, activeSlot, rows };
+}
+
+function slotsSummary(rows) {
+  return SLOTS.map((slot) => ({
+    slot,
+    name: rows.get(slot)?.name ?? null,
+    has_plan: rows.has(slot),
+  }));
+}
+
+async function handleGetPlan(request, env, user) {
+  const { activeSlot, rows } = await loadSlots(env, user);
+  const wanted = new URL(request.url).searchParams.get("slot");
+  const slot = isValidSlot(wanted) ? wanted : activeSlot;
+  const row = rows.get(slot) || null;
+  return json({
+    ok: true,
+    plan: row ? JSON.parse(row.data_json) : null,
+    name: row?.name ?? null,
+    updated_at: row?.updated_at ?? null,
+    slot,
+    active_slot: activeSlot,
+    slots: slotsSummary(rows),
+  });
 }
 
 async function handlePostPlan(request, env, user) {
@@ -292,15 +387,57 @@ async function handlePostPlan(request, env, user) {
     return err(400, "invalid_plan", { errors: result.errors });
   }
   if (dryRun) return json({ ok: true, valid: true });
-  // Atomic replace of the user's single plan. The old plan stays untouched
-  // until this point: validation passed AND the client confirmed a preview.
-  await env.DB.prepare(
-    "INSERT INTO plans (user_id, name, data_json, updated_at) VALUES (?, ?, ?, ?) " +
-      "ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, data_json = excluded.data_json, updated_at = excluded.updated_at",
-  )
-    .bind(user.id, plan.name, JSON.stringify(plan), nowIso())
-    .run();
-  return json({ ok: true });
+  // Atomic replace of one slot's plan. The old plan stays untouched until
+  // this point: validation passed AND the client confirmed a preview.
+  const { supported, activeSlot, rows } = await loadSlots(env, user);
+  // No explicit slot: keep editing the active split — except a first-ever
+  // save, which lands in the slot its template name belongs to.
+  const slot = isValidSlot(body?.slot)
+    ? body.slot
+    : rows.size === 0
+      ? slotForPlanName(plan.name)
+      : activeSlot;
+  if (supported) {
+    await env.DB.prepare(
+      "INSERT INTO split_plans (user_id, slot, name, data_json, updated_at) VALUES (?, ?, ?, ?, ?) " +
+        "ON CONFLICT(user_id, slot) DO UPDATE SET name = excluded.name, data_json = excluded.data_json, updated_at = excluded.updated_at",
+    )
+      .bind(user.id, slot, plan.name, JSON.stringify(plan), nowIso())
+      .run();
+    await env.DB.prepare("UPDATE users SET active_slot = ? WHERE id = ?").bind(slot, user.id).run();
+  }
+  // Mirror to the legacy table: it is the active plan as far as admin
+  // stats and any rollback are concerned.
+  await saveLegacyPlan(env, user.id, plan);
+  return json({ ok: true, slot, active_slot: slot });
+}
+
+async function handlePostActiveSlot(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const slot = body?.slot;
+  if (!isValidSlot(slot)) return err(400, "invalid_slot");
+  const { supported, rows } = await loadSlots(env, user);
+  const row = rows.get(slot) || null;
+  if (supported) {
+    await env.DB.prepare("UPDATE users SET active_slot = ? WHERE id = ?").bind(slot, user.id).run();
+    // Keep the legacy mirror pointing at the now-active plan. An untouched
+    // slot has no plan yet; the client seeds the default template and
+    // POSTs it, which mirrors then.
+    if (row) await saveLegacyPlan(env, user.id, JSON.parse(row.data_json));
+  }
+  return json({
+    ok: true,
+    slot,
+    active_slot: slot,
+    plan: row ? JSON.parse(row.data_json) : null,
+    name: row?.name ?? null,
+    slots: slotsSummary(rows),
+  });
 }
 
 async function handleGetVisits(request, env, user) {
@@ -620,6 +757,7 @@ export default {
       }
       else if (path === "/api/me/plan" && request.method === "GET") response = await handleGetPlan(request, env, user);
       else if (path === "/api/me/plan" && request.method === "POST") response = await handlePostPlan(request, env, user);
+      else if (path === "/api/me/plan/active" && request.method === "POST") response = await handlePostActiveSlot(request, env, user);
       else if (path === "/api/me/visits" && request.method === "GET") response = await handleGetVisits(request, env, user);
       else if (path === "/api/me/visits" && request.method === "POST") response = await handlePostVisit(request, env, user);
       else if (path === "/api/me/visits" && request.method === "DELETE") response = await handleDeleteVisit(request, env, user);

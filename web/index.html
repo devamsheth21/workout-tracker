@@ -32,8 +32,10 @@
       <h1 class="brand">FORGE<span class="brand-sub"><span>Train</span><span aria-hidden="true">·</span><span>Log</span><span aria-hidden="true">·</span><span>Progress</span></span></h1>
       <div class="user hidden" id="user-box">
         <div id="user-email"></div>
-        <button id="admin-btn" class="hidden" type="button">Admin</button>
-        <button id="signout-btn" type="button">Sign out</button>
+        <div class="user-actions">
+          <button id="admin-btn" class="admin-pill hidden" type="button">Admin</button>
+          <button id="signout-btn" class="signout-btn" type="button">Sign out</button>
+        </div>
       </div>
     </div>
     <div class="hint">Opening a workout day logs your visit · tap <b>rest</b> to start a timer · tap <b>▶</b> for the demo. Everything saves to your account.</div>
@@ -86,10 +88,6 @@
 
   <!-- Tracker -->
   <section id="view-tracker" class="hidden" aria-label="Workout tracker">
-    <div class="p-sum" id="tracker-stats"></div>
-    <nav class="daytabs" id="day-tabs" role="tablist" aria-label="Workout days"></nav>
-    <div id="day-content"></div>
-
     <details class="guide card" id="howto">
       <summary>How to use FORGE</summary>
       <ol class="steps">
@@ -99,10 +97,23 @@
         <li><b>Tap the rest pill</b> (or tick the exercise) to start the countdown. It beeps and buzzes when it's time for the next set.</li>
         <li><b>Watch the demo</b> before a new movement, and start at the light end of the beginner range until the form feels solid.</li>
         <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
-        <li><b>Tap the floating ball</b> to check Progress: your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
-        <li><b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, tap a 5/4/3/2-day split card to switch, or build and edit by hand below. Your logged history stays either way.</li>
+        <li><b>Tap the floating ball</b> to check Progress: your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach. On Progress, tap the ball again to jump back to training — and you can drag it out of the way while you scroll.</li>
+        <li><b>Switch splits with the 5/4/3/2 toggle</b> up top — each split keeps its own saved plan, so a busy-week 3-day never overwrites your 5-day. <b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, or build and edit the current split by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
+    <div class="p-sum" id="tracker-stats"></div>
+    <div class="splitbar">
+      <span class="unitlabel" id="split-label">Split</span>
+      <div class="unittoggle splittoggle" id="splittoggle" role="group" aria-labelledby="split-label">
+        <button type="button" data-slot="5">5-day</button>
+        <button type="button" data-slot="4">4-day</button>
+        <button type="button" data-slot="3">3-day</button>
+        <button type="button" data-slot="2">2-day</button>
+      </div>
+    </div>
+    <nav class="daytabs" id="day-tabs" role="tablist" aria-label="Workout days"></nav>
+    <div id="day-content"></div>
+
 
     <div class="footer card">
       <h3>Make it work</h3>
@@ -110,7 +121,7 @@
         <li><b>Progressive overload:</b> when every set hits the top rep, add a little weight next time — log it so you can see it climb.</li>
         <li><b>Fat loss is mostly the kitchen.</b> Training builds the shape; your calorie balance decides how visible it gets.</li>
         <li><b>No spot-reduction</b> for belly or love handles — core work builds the muscle so it looks tighter as fat drops.</li>
-        <li><b>Busy week?</b> Switch to a 3-day or 2-day split in the plan editor and cover the rest with runs, sport, or walks logged as activity.</li>
+        <li><b>Busy week?</b> Flip the toggle up top to your 3-day or 2-day split and cover the rest with runs, sport, or walks logged as activity. Your 5-day plan stays saved as-is.</li>
         <li><b>Form first:</b> the last two reps should be hard, not ugly. If form breaks, the weight is too heavy today.</li>
       </ul>
     </div>
@@ -172,8 +183,8 @@
     </div>
 
     <div class="card ed-section">
-      <h3>Switch split</h3>
-      <p class="small">Busy week? Tap a starter split to load it into the editor below. Nothing is saved until you preview and confirm — your logged sets, visits, and streak are not touched.</p>
+      <h3>Your splits</h3>
+      <p class="small">Each split keeps its own saved plan. Tap one to edit that split below; saving makes it your active split. "Reset" loads the default starter into the editor instead. Your logged sets, visits, and streak are not touched.</p>
       <div class="template-list" id="ed-template-list"></div>
     </div>
 
@@ -222,7 +233,8 @@
 
 <!-- Floating progress ball -->
 <button id="progress-ball" class="progress-ball hidden" type="button" aria-label="Open progress">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+  <svg id="ball-icon-progress" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+  <svg id="ball-icon-back" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/></svg>
 </button>
 
 

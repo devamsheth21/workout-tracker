@@ -31,6 +31,8 @@ const TEMPLATES = [
 const state = {
   me: null,
   plan: null,
+  slot: "5", // active day-split slot: "5" | "4" | "3" | "2"
+  slots: [], // [{slot, name, has_plan}] from the server
   visits: new Map(), // date -> Set of kinds ("gym" | "activity")
   stats: null,
   dayKey: null,
@@ -96,9 +98,14 @@ function showOnly(id) {
   for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
-  // Floating progress ball: tracker only. Progress has its own back button;
-  // login/setup/editor/admin stay clean.
-  $("progress-ball").classList.toggle("hidden", id !== "view-tracker");
+  // Floating ball: tracker (tap = Progress) and Progress (tap = back to
+  // training, draggable out of the way while scrolling). Other views clean.
+  const ball = $("progress-ball");
+  ball.classList.toggle("hidden", id !== "view-tracker" && id !== "view-progress");
+  const onProgress = id === "view-progress";
+  $("ball-icon-progress").classList.toggle("hidden", onProgress);
+  $("ball-icon-back").classList.toggle("hidden", !onProgress);
+  ball.setAttribute("aria-label", onProgress ? "Back to workout" : "Open progress");
   window.scrollTo({ top: 0 });
 }
 function showBanner(msg) {
@@ -215,6 +222,10 @@ async function fetchVisits(from, to) {
 async function loadPlanAndProgress() {
   const [planRes, statsRes] = await Promise.all([api("/api/me/plan"), api("/api/me/stats")]);
   state.plan = planRes.data && planRes.data.ok ? planRes.data.plan : null;
+  if (planRes.data && planRes.data.ok) {
+    state.slot = planRes.data.active_slot || planRes.data.slot || "5";
+    state.slots = planRes.data.slots || [];
+  }
   state.stats = statsRes.data && statsRes.data.ok ? statsRes.data : null;
   state.visits = new Map();
   await fetchVisits(addDays(todayLocal(), -120), todayLocal());
@@ -288,7 +299,7 @@ function renderTemplateList() {
         const plan = await fetchTemplate(t);
         const { status, data } = await api("/api/me/plan", {
           method: "POST",
-          body: JSON.stringify({ plan }),
+          body: JSON.stringify({ plan, slot: t.id }),
         });
         if (status === 200 && data && data.ok) {
           state.dayKey = null;
@@ -307,38 +318,114 @@ function renderTemplateList() {
   }
   renderSwitchSplit();
 }
-// Editor "Switch split" cards: same templates as setup, but tapping one loads
-// it into the editor draft (confirm first) instead of saving immediately.
+// ---------- split toggle (tracker) ----------
+function paintSplitToggle() {
+  document.querySelectorAll("#splittoggle button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.slot === state.slot);
+    b.setAttribute("aria-pressed", b.dataset.slot === state.slot ? "true" : "false");
+  });
+}
+async function switchSlot(slot) {
+  if (slot === state.slot || !state.plan) return;
+  const btns = document.querySelectorAll("#splittoggle button");
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const { status, data } = await api("/api/me/plan/active", {
+      method: "POST",
+      body: JSON.stringify({ slot }),
+    });
+    if (status !== 200 || !data || !data.ok) throw new Error("switch failed");
+    let plan = data.plan;
+    if (!plan) {
+      // Untouched slot: seed it with its default template and save.
+      const t = TEMPLATES.find((x) => x.id === slot);
+      plan = await fetchTemplate(t);
+      const save = await api("/api/me/plan", {
+        method: "POST",
+        body: JSON.stringify({ plan, slot }),
+      });
+      if (save.status !== 200 || !save.data || !save.data.ok) throw new Error("seed failed");
+    }
+    state.slot = slot;
+    state.plan = plan;
+    state.slots = data.slots || state.slots;
+    state.dayKey = plan.days[0].key;
+    state.progressCache = null;
+    renderTracker(true);
+    showToast(`Switched to ${plan.name}.`);
+  } catch {
+    showBanner("Couldn't switch splits. Check your connection and try again.");
+    paintSplitToggle();
+  } finally {
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+$("splittoggle").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-slot]");
+  if (b) switchSlot(b.dataset.slot);
+});
+
+// Editor "Your splits" cards: each split keeps its own saved plan. Tapping
+// a card loads that split's saved plan into the editor (seeding the default
+// template if untouched); saving makes it the active split. "Reset" loads
+// the default starter into the editor instead, replacing on save.
 function renderSwitchSplit() {
   const list = $("ed-template-list");
   if (!list) return;
   list.innerHTML = "";
-  const draftName = state.editor && state.editor.draft ? state.editor.draft.name : null;
+  const editingSlot = state.editor ? state.editor.slot : state.slot;
   for (const t of TEMPLATES) {
-    const b = el("button", "template-btn" + (draftName === t.name ? " current" : ""));
+    const saved = state.slots.find((x) => x.slot === t.id);
+    const b = el("button", "template-btn" + (editingSlot === t.id ? " current" : ""));
     b.type = "button";
     const days = el("span", "t-days", t.days);
     const info = el("span");
-    info.append(el("span", "t-name", t.name), el("div", "t-sub", t.sub));
+    const sub = saved && saved.has_plan && saved.name !== t.name
+      ? `${saved.name} · saved`
+      : t.sub;
+    info.append(el("span", "t-name", t.name), el("div", "t-sub", sub));
     b.append(days, info);
-    if (draftName === t.name) b.append(el("span", "t-current", "Current"));
-    b.onclick = () => applyTemplateToDraft(t, b);
+    if (editingSlot === t.id) b.append(el("span", "t-current", state.slot === t.id ? "Active" : "Editing"));
+    const reset = el("span", "t-reset", "Reset");
+    reset.setAttribute("role", "button");
+    reset.setAttribute("aria-label", `Reset ${t.name} to the default starter`);
+    reset.onclick = (e) => { e.stopPropagation(); resetSlotToDefault(t, b); };
+    b.append(reset);
+    b.onclick = () => loadSlotIntoEditor(t, b);
     list.append(b);
   }
 }
-async function applyTemplateToDraft(t, btn) {
+async function loadSlotIntoEditor(t, btn) {
+  if (state.editor && state.editor.slot === t.id) return;
+  if (btn) btn.disabled = true;
+  try {
+    const { data } = await api(`/api/me/plan?slot=${t.id}`);
+    let plan = data && data.ok ? data.plan : null;
+    if (!plan) plan = await fetchTemplate(t); // untouched slot: default template
+    state.editor = { draft: plan, dayKey: plan.days[0].key, slot: t.id };
+    $("ed-errors").classList.add("hidden");
+    renderEditor();
+    showToast(`Editing your ${t.name}. Save to make it active.`);
+    $("ed-form-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    showBanner("Couldn't load that split. Check your connection and try again.");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+async function resetSlotToDefault(t, btn) {
   const ok = window.confirm(
-    `Replace your current draft with the ${t.name} starter?\n\n` +
-    `This swaps the whole plan in the editor. Nothing is saved until you preview and confirm, ` +
+    `Reset your ${t.name} to the default starter?\n\n` +
+    `This loads the starter into the editor below. Nothing is saved until you preview and confirm, ` +
     `and your logged sets, visits, and streak are not touched.`);
   if (!ok) return;
   if (btn) btn.disabled = true;
   try {
     const plan = await fetchTemplate(t);
-    state.editor = { draft: plan, dayKey: plan.days[0].key };
+    state.editor = { draft: plan, dayKey: plan.days[0].key, slot: t.id };
     $("ed-errors").classList.add("hidden");
     renderEditor();
-    showToast(`${t.name} loaded — review, then Save.`);
+    showToast(`${t.name} starter loaded — review, then Save.`);
     $("ed-form-section").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch {
     showBanner("Couldn't load that template. Check your connection and try again.");
@@ -348,7 +435,7 @@ async function applyTemplateToDraft(t, btn) {
 }
 $("build-own-btn").addEventListener("click", async () => {
   const starter = await fetchTemplate(TEMPLATES[0]);
-  openEditor(starter);
+  openEditor(starter, "5");
 });
 
 // ---------- tracker ----------
@@ -380,6 +467,7 @@ function renderStatsChips(container) {
 
 function renderTracker(openCurrentDay) {
   const plan = state.plan;
+  paintSplitToggle();
   renderStatsChips($("tracker-stats"));
   const tabs = $("day-tabs");
   tabs.innerHTML = "";
@@ -796,7 +884,7 @@ function renderSetRows(day, ex, card) {
   return box;
 }
 
-$("edit-plan-btn").addEventListener("click", () => openEditor(state.plan));
+$("edit-plan-btn").addEventListener("click", () => openEditor(state.plan, state.slot));
 
 // ---------- rest timer ----------
 const rest = { total: 0, endsAt: 0, remainingMs: 0, paused: false, interval: null, label: "" };
@@ -988,7 +1076,10 @@ async function cycleDay(ds) {
 }
 
 // ---------- progress ----------
-$("progress-ball").addEventListener("click", () => {
+// Floating ball: tap toggles tracker <-> Progress; drag moves it out of
+// the way while scrolling (position persists). A drag past the threshold
+// never triggers the tap.
+function openProgress() {
   const now = new Date();
   state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   state.calSelected = todayLocal();
@@ -996,11 +1087,93 @@ $("progress-ball").addEventListener("click", () => {
   renderCalendar();
   renderProgressSummary();
   renderProgress();
-});
-$("progress-back").addEventListener("click", () => {
+}
+function backToWorkout() {
   showOnly("view-tracker");
   renderTracker(false);
-});
+}
+$("progress-back").addEventListener("click", backToWorkout);
+
+const BALL_POS_KEY = "forge_ball_pos";
+const BALL_DRAG_THRESHOLD = 8; // px of movement before a press becomes a drag
+function clampBallPos(x, y, size) {
+  const maxX = Math.max(0, window.innerWidth - size);
+  const maxY = Math.max(0, window.innerHeight - size);
+  return {
+    x: Math.min(Math.max(0, x), maxX),
+    y: Math.min(Math.max(0, y), maxY),
+  };
+}
+function placeBall(x, y) {
+  const ball = $("progress-ball");
+  const pos = clampBallPos(x, y, ball.offsetWidth || 64);
+  ball.style.left = `${pos.x}px`;
+  ball.style.top = `${pos.y}px`;
+  ball.style.right = "auto";
+  ball.style.bottom = "auto";
+  return pos;
+}
+function restoreBallPos() {
+  try {
+    const raw = localStorage.getItem(BALL_POS_KEY);
+    if (!raw) return;
+    const { x, y } = JSON.parse(raw);
+    if (Number.isFinite(x) && Number.isFinite(y)) placeBall(x, y);
+  } catch { /* private mode / bad JSON: default corner position */ }
+}
+function initBall() {
+  const ball = $("progress-ball");
+  restoreBallPos();
+  window.addEventListener("resize", () => {
+    if (ball.style.left) placeBall(parseFloat(ball.style.left), parseFloat(ball.style.top));
+  });
+  let drag = null;
+  let suppressClick = false;
+  ball.addEventListener("pointerdown", (e) => {
+    const rect = ball.getBoundingClientRect();
+    drag = {
+      id: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      moved: false,
+    };
+    ball.setPointerCapture(e.pointerId);
+  });
+  ball.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved &&
+        Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < BALL_DRAG_THRESHOLD) {
+      return;
+    }
+    drag.moved = true;
+    ball.classList.add("dragging");
+    placeBall(e.clientX - drag.offsetX, e.clientY - drag.offsetY);
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.moved) {
+      suppressClick = true;
+      ball.classList.remove("dragging");
+      try {
+        localStorage.setItem(BALL_POS_KEY, JSON.stringify({
+          x: parseFloat(ball.style.left),
+          y: parseFloat(ball.style.top),
+        }));
+      } catch { /* private mode */ }
+    }
+    drag = null;
+  };
+  ball.addEventListener("pointerup", endDrag);
+  ball.addEventListener("pointercancel", endDrag);
+  ball.addEventListener("click", () => {
+    if (suppressClick) { suppressClick = false; return; }
+    if ($("view-progress").classList.contains("hidden")) openProgress();
+    else backToWorkout();
+  });
+}
+initBall();
 
 function sparkline(vals, height = 34) {
   const w = 160, h = height, pad = 3;
@@ -1391,9 +1564,9 @@ function blankExercise() {
     beginner: null, alt: null,
   };
 }
-function openEditor(plan) {
+function openEditor(plan, slot = state.slot) {
   const draft = JSON.parse(JSON.stringify(plan));
-  state.editor = { draft, dayKey: draft.days[0].key };
+  state.editor = { draft, dayKey: draft.days[0].key, slot };
   ensureSuggestionsList();
   $("import-text").value = "";
   $("import-prompt-fallback").innerHTML = "";
@@ -1655,10 +1828,7 @@ function renderExerciseRow(day, ex, idx) {
 }
 
 $("ed-plan-name").addEventListener("input", () => {
-  if (state.editor) {
-    state.editor.draft.name = $("ed-plan-name").value;
-    renderSwitchSplit();
-  }
+  if (state.editor) state.editor.draft.name = $("ed-plan-name").value;
 });
 $("ed-add-day").addEventListener("click", () => {
   const { draft } = state.editor;
@@ -1757,7 +1927,8 @@ $("import-validate").addEventListener("click", async () => {
     return;
   }
   const loadIntoEditor = (errors) => {
-    state.editor = { draft: parsed, dayKey: parsed.days && parsed.days[0] ? parsed.days[0].key : "d1" };
+    const slot = state.editor ? state.editor.slot : state.slot;
+    state.editor = { draft: parsed, dayKey: parsed.days && parsed.days[0] ? parsed.days[0].key : "d1", slot };
     renderEditor();
     showEditorErrors(errors);
     $("ed-form-section").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1867,7 +2038,7 @@ $("pv-confirm").addEventListener("click", async () => {
   try {
     const { status, data } = await api("/api/me/plan", {
       method: "POST",
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ plan, slot: state.editor ? state.editor.slot : state.slot }),
     });
     if (status === 200 && data && data.ok) {
       state.previewPlan = null;

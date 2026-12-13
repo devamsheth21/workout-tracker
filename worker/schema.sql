@@ -12,9 +12,10 @@
 -- user_id + expiry (revocable server-side sessions), which needs a table.
 
 CREATE TABLE IF NOT EXISTS users (
-  id         TEXT PRIMARY KEY, -- crypto-random id, never the email
-  email      TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL      -- ISO 8601 UTC
+  id          TEXT PRIMARY KEY, -- crypto-random id, never the email
+  email       TEXT NOT NULL UNIQUE,
+  created_at  TEXT NOT NULL,    -- ISO 8601 UTC
+  active_slot TEXT              -- live day-split slot: '5' | '4' | '3' | '2'
 );
 
 CREATE TABLE IF NOT EXISTS login_tokens (
@@ -36,7 +37,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
--- Single plan per person in Phase 1. The plan is one opaque data_json blob
+-- Legacy single plan, kept as a mirror of the user's active split slot
+-- (admin stats + rollback read it). The plan is one opaque data_json blob
 -- validated against the v1 schema (docs/schema.md) before every save.
 CREATE TABLE IF NOT EXISTS plans (
   user_id    TEXT PRIMARY KEY REFERENCES users(id),
@@ -84,3 +86,14 @@ CREATE TABLE IF NOT EXISTS sets (
   UNIQUE(user_id, date, day_key, exercise, set_no)
 );
 CREATE INDEX IF NOT EXISTS idx_sets_user_ex ON sets(user_id, exercise, date);
+
+-- One saved plan per day-split slot (5/4/3/2). Untouched slots have no row;
+-- the client seeds them from the default templates on first switch.
+CREATE TABLE IF NOT EXISTS split_plans (
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  slot       TEXT NOT NULL CHECK (slot IN ('5', '4', '3', '2')),
+  name       TEXT NOT NULL,
+  data_json  TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, slot)
+);
