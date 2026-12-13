@@ -17,12 +17,13 @@ make your own.
   hints. Switch splits any time; your logged progress stays yours alone.
 - **Just open the app on gym days.** Opening a workout day logs your
   visit automatically. Changed your mind? Undo it within 6 seconds.
-- **Log sets when you want.** Set logging is optional. Log a set when you
-  feel like it and it feeds your personal records, streak, and charts.
+- **Tick exercises, detail optional.** One weight box and one big tick per
+  exercise; tap "sets" on a card for per-set logging. It feeds your
+  personal records, streak, and charts.
   Weights in lb or kg — your choice, remembered on your device.
-- **Rest timer built in.** Tap the rest pill (or tick a set done) and
+- **Rest timer built in.** Tap the rest pill (or tick the exercise done) and
   the countdown beeps and buzzes when it's time for the next set.
-- **Progress, all in one place.** Streak and active-day counts, a month
+- **Progress, all in one place.** Tap the floating ball: Streak and active-day counts, a month
   calendar you tap to mark days gym, activity (run, sport, hike), or
   clear, sessions-per-week bars, per-lift charts, and a body-weight
   trend. Activity days keep your streak alive.

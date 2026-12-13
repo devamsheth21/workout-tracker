@@ -32,6 +32,7 @@
       <h1 class="brand">FORGE<span class="brand-sub"><span>Train</span><span aria-hidden="true">·</span><span>Log</span><span aria-hidden="true">·</span><span>Progress</span></span></h1>
       <div class="user hidden" id="user-box">
         <div id="user-email"></div>
+        <button id="admin-btn" class="hidden" type="button">Admin</button>
         <button id="signout-btn" type="button">Sign out</button>
       </div>
     </div>
@@ -94,11 +95,11 @@
       <ol class="steps">
         <li><b>Add FORGE to your home screen</b> so it opens like an app: on iPhone tap Share → Add to Home Screen; on Android tap the ⋮ menu → Install app.</li>
         <li><b>Open today's day</b> when you get to the gym — that alone logs your visit and keeps your streak alive. Set logging is optional.</li>
-        <li><b>Log a set</b> by typing the weight and reps, then ticking the circle. Dumbbells: log one dumbbell (per hand). Barbells: total bar + plates. Machines: the number on the pin.</li>
-        <li><b>Tap the rest pill</b> after a set to start the countdown. It beeps and buzzes when it's time for the next set.</li>
+        <li><b>Tick each exercise</b> when you finish it — type the weight, tap the big tick. Want per-set detail? Tap "sets" on the card. Dumbbells: log one dumbbell (per hand). Barbells: total bar + plates. Machines: the number on the pin.</li>
+        <li><b>Tap the rest pill</b> (or tick the exercise) to start the countdown. It beeps and buzzes when it's time for the next set.</li>
         <li><b>Watch the demo</b> before a new movement, and start at the light end of the beginner range until the form feels solid.</li>
         <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
-        <li><b>Check Progress</b> for your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
+        <li><b>Tap the floating ball</b> to check Progress: your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach.</li>
         <li><b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, tap a 5/4/3/2-day split card to switch, or build and edit by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
@@ -219,21 +220,10 @@
   </section>
 </div>
 
-<!-- Bottom action bar, pinned to the bottom -->
-<div id="bottombar" class="bottombar hidden">
-  <button type="button" id="bb-progress">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
-    <span>Progress</span>
-  </button>
-  <button type="button" id="bb-coach">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-    <span>Copy for coach</span>
-  </button>
-  <button type="button" id="bb-admin" class="hidden">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-    <span>Admin</span>
-  </button>
-</div>
+<!-- Floating progress ball -->
+<button id="progress-ball" class="progress-ball hidden" type="button" aria-label="Open progress">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+</button>
 
 
 <!-- Rest timer bar -->

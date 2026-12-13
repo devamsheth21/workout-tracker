@@ -83,7 +83,7 @@ wrangler secret put ADMIN_EMAILS   # comma-separated, e.g. "you@example.com,othe
 
 Unset = no admins (fail closed: `is_admin` is false for everyone and
 the stats endpoint returns 403). After setting it, sign in with an
-allowlisted email and an **Admin** button appears in the bottom bar.
+allowlisted email and an **Admin** button appears in the header.
 
 ## 5. Smoke-test the live app
 

@@ -7,6 +7,7 @@
 import { validatePlanClient } from "./validate.js";
 import { weeklySessions } from "./stats.js";
 import { detectPlatform, installSteps, shouldShowInstallHint } from "./install.js";
+import { exerciseTickPayloads, countDoneSets, isExerciseDone, prefillWeightLb } from "./tick.js";
 import {
   formatSetsReps,
   formatRest,
@@ -95,6 +96,9 @@ function showOnly(id) {
   for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
+  // Floating progress ball: tracker only. Progress has its own back button;
+  // login/setup/editor/admin stay clean.
+  $("progress-ball").classList.toggle("hidden", id !== "view-tracker");
   window.scrollTo({ top: 0 });
 }
 function showBanner(msg) {
@@ -188,7 +192,7 @@ async function boot() {
     $("user-box").classList.remove("hidden");
     // Admin entry point only exists for allowlisted emails; the stats
     // endpoint re-checks server-side regardless.
-    $("bb-admin").classList.toggle("hidden", !state.me.is_admin);
+    $("admin-btn").classList.toggle("hidden", !state.me.is_admin);
     await loadPlanAndProgress();
   } catch {
     showBanner("Couldn't reach the workout server. Check your connection and reload — your plan is safe on the server.");
@@ -215,11 +219,9 @@ async function loadPlanAndProgress() {
   state.visits = new Map();
   await fetchVisits(addDays(todayLocal(), -120), todayLocal());
   if (!state.plan) {
-    $("bottombar").classList.add("hidden");
     showOnly("view-setup");
     return;
   }
-  $("bottombar").classList.remove("hidden");
   if (!state.dayKey || !state.plan.days.some((d) => d.key === state.dayKey)) {
     state.dayKey = state.plan.days[0].key;
   }
@@ -534,17 +536,25 @@ function renderDay(day) {
   updateDayProgress(day);
 }
 
+function savedSetsFor(ex) {
+  const m = new Map();
+  for (let i = 1; i <= ex.sets; i++) {
+    const row = state.todaySets.get(`${ex.name}|${i}`);
+    if (row) m.set(i, row);
+  }
+  return m;
+}
+
 function updateDayProgress(day) {
-  const total = day.exercises.reduce((n, ex) => n + ex.sets, 0);
-  let done = 0;
-  for (const s of state.todaySets.values()) if (s.done) done++;
+  const total = day.exercises.length;
+  const done = day.exercises.filter((ex) => isExerciseDone(ex, savedSetsFor(ex))).length;
   const fill = $("day-track-fill");
   const label = $("day-track-label");
   if (!fill || !label) return;
   fill.style.width = total ? `${Math.round((done / total) * 100)}%` : "0";
   label.innerHTML = done
-    ? `<b>${done} of ${total} sets</b> done today — keep going.`
-    : `${total} sets planned. Tick sets off as you finish them.`;
+    ? `<b>${done} of ${total} exercises</b> done today — keep going.`
+    : `${total} exercises planned. Tick each one off as you finish it.`;
 }
 
 function renderExerciseCard(day, ex, idx) {
@@ -607,17 +617,112 @@ function renderExerciseCard(day, ex, idx) {
     card.append(actions, drawer);
   }
 
-  card.append(renderSetRows(day, ex, card));
+  card.append(renderExerciseTick(day, ex, card));
   refreshCardDone(day, ex, card);
   return card;
 }
 
 function refreshCardDone(day, ex, card) {
-  let done = 0;
-  for (let i = 1; i <= ex.sets; i++) {
-    if (state.todaySets.get(`${ex.name}|${i}`)?.done) done++;
+  const saved = savedSetsFor(ex);
+  const ticked = isExerciseDone(ex, saved);
+  card.classList.toggle("done", ticked);
+  const tick = card.querySelector(".ex-tick");
+  if (tick) {
+    tick.classList.toggle("on", ticked);
+    tick.setAttribute("aria-pressed", ticked ? "true" : "false");
+    tick.setAttribute("aria-label", ticked ? `${ex.name} done — tap to undo` : `Mark ${ex.name} done`);
   }
-  card.classList.toggle("done", done === ex.sets && ex.sets > 0);
+  const setsBtn = card.querySelector(".sets-toggle");
+  if (setsBtn) {
+    const done = countDoneSets(ex, saved);
+    const open = setsBtn.getAttribute("aria-expanded") === "true";
+    setsBtn.textContent = `${done}/${ex.sets} sets ${open ? "▴" : "▾"}`;
+  }
+}
+
+// Default footer, like the personal site: one weight box + one big tick for
+// the whole exercise. Ticking writes every prescribed set row; the "sets"
+// expand reveals per-set rows for detail editing.
+function renderExerciseTick(day, ex, card) {
+  const wrap = el("div", "ex-foot");
+  const modeTag = { each: "/hand", bar: "total", stack: "stack", bw: "added" }[ex.mode] || "";
+  const row = el("div", "ex-tick-row");
+
+  const wLabel = el("label", "ex-w-label");
+  wLabel.innerHTML = `${unit()}<em>${modeTag}</em>`;
+  const w = document.createElement("input");
+  w.type = "number";
+  w.min = "0";
+  w.step = "0.5";
+  w.inputMode = "decimal";
+  w.className = "ex-weight";
+  w.placeholder = ex.mode === "bw" ? "added" : "weight";
+  const prefill = prefillWeightLb(ex, savedSetsFor(ex));
+  w.value = prefill != null ? fmtWeight(prefill) : "";
+  w.setAttribute("aria-label", `${ex.name} weight in ${unit()}`);
+
+  const tick = el("button", "ex-tick", "✓");
+  tick.type = "button";
+
+  const setsBtn = el("button", "sets-toggle");
+  setsBtn.type = "button";
+  setsBtn.setAttribute("aria-expanded", "false");
+  setsBtn.setAttribute("aria-label", `Show per-set logging for ${ex.name}`);
+
+  const setsBox = el("div", "sets-wrap hidden");
+  setsBtn.onclick = () => {
+    const opening = setsBox.classList.contains("hidden");
+    if (opening && !setsBox.dataset.built) {
+      setsBox.append(renderSetRows(day, ex, card));
+      setsBox.dataset.built = "1";
+    }
+    setsBox.classList.toggle("hidden", !opening);
+    setsBtn.setAttribute("aria-expanded", opening ? "true" : "false");
+    refreshCardDone(day, ex, card);
+  };
+
+  const weightLb = () => {
+    const dispW = w.value === "" ? null : parseFloat(w.value);
+    return dispW != null && Number.isFinite(dispW)
+      ? Math.round(dispToLb(dispW) * 10) / 10
+      : null;
+  };
+  const writeAll = async (done) => {
+    const payloads = exerciseTickPayloads({
+      date: todayLocal(), dayKey: day.key, exercise: ex, weightLb: weightLb(), done,
+    });
+    const results = await Promise.all(payloads.map((payload) =>
+      api("/api/me/sets", { method: "POST", body: JSON.stringify(payload) })));
+    let anyOk = false;
+    results.forEach(({ ok }, i) => {
+      if (ok) { state.todaySets.set(`${ex.name}|${payloads[i].set_no}`, payloads[i]); anyOk = true; }
+    });
+    if (anyOk) {
+      state.progressCache = null;
+      // Keep expanded per-set rows in sync with the tick write.
+      if (setsBox.dataset.built) {
+        setsBox.innerHTML = "";
+        setsBox.append(renderSetRows(day, ex, card));
+      }
+      refreshCardDone(day, ex, card);
+      updateDayProgress(day);
+    }
+    return anyOk;
+  };
+
+  tick.onclick = async () => {
+    const done = !isExerciseDone(ex, savedSetsFor(ex));
+    const ok = await writeAll(done);
+    if (ok && done && ex.rest_seconds > 0) startRestTimer(ex.rest_seconds, ex.name);
+  };
+  // Editing the weight after ticking updates every set row to match.
+  w.addEventListener("change", () => {
+    if (isExerciseDone(ex, savedSetsFor(ex))) writeAll(true);
+  });
+
+  row.append(wLabel, w, setsBtn, tick);
+  wrap.append(row, setsBox);
+  return wrap;
 }
 
 function renderSetRows(day, ex, card) {
@@ -883,7 +988,7 @@ async function cycleDay(ds) {
 }
 
 // ---------- progress ----------
-$("bb-progress").addEventListener("click", () => {
+$("progress-ball").addEventListener("click", () => {
   const now = new Date();
   state.calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   state.calSelected = todayLocal();
@@ -1131,13 +1236,12 @@ async function copyForCoach(btn, fallbackEl) {
     }
   }
 }
-$("bb-coach").addEventListener("click", () => copyForCoach(null, null));
 
 // ---------- admin (owner only) ----------
-// Same SPA, swapped view: bottom-bar Admin <-> "← My training" back to the
+// Same SPA, swapped view: header Admin <-> "← My training" back to the
 // tracker. The button only renders for is_admin, and /api/admin/stats
 // re-checks the allowlist server-side, so this is presentation, not security.
-$("bb-admin").addEventListener("click", () => {
+$("admin-btn").addEventListener("click", () => {
   showOnly("view-admin");
   renderAdmin();
 });

@@ -8,7 +8,7 @@
   "scripts": {
     "deploy": "npx wrangler deploy",
     "dev": "npx wrangler dev",
-    "test": "node --test tests/api.test.mjs tests/validate.test.mjs tests/planfmt.test.mjs tests/stats.test.mjs tests/admin.test.mjs tests/install.test.mjs"
+    "test": "node --test tests/api.test.mjs tests/validate.test.mjs tests/planfmt.test.mjs tests/stats.test.mjs tests/admin.test.mjs tests/install.test.mjs tests/tick.test.mjs"
   },
   "type": "module",
   "version": "0.1.0"
