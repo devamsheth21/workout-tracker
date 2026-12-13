@@ -9,6 +9,7 @@ import { weeklySessions } from "./stats.js";
 import { detectPlatform, installSteps, shouldShowInstallHint } from "./install.js";
 import { exerciseTickPayloads, countDoneSets, isExerciseDone, prefillWeightLb } from "./tick.js";
 import { howtoFor, stepsToText, parseStepsText } from "./howto.js";
+import { FONT_SCALE_KEY, normalizeFontScale } from "./scale.js";
 import {
   formatSetsReps,
   formatRest,
@@ -69,9 +70,56 @@ $("unittoggle").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-u]");
   if (!b || b.dataset.u === unit()) return;
   setUnit(b.dataset.u);
-  // Re-render whatever is showing so every weight converts.
+  // The toggle lives in Settings now; weights convert when the tracker or
+  // Progress re-renders on the way back (settings-back / ball). Re-render
+  // here too in case a view is somehow already showing.
   if (state.plan && !$("view-tracker").classList.contains("hidden")) renderTracker(false);
   if (!$("view-progress").classList.contains("hidden")) renderProgress();
+});
+
+// ---------- text size / density (Settings) ----------
+// The step lives on <html data-font-scale>; styles.css compresses (S) or
+// enlarges (L) from there. index.html applies the saved step pre-paint.
+function fontScale() {
+  try { return normalizeFontScale(localStorage.getItem(FONT_SCALE_KEY)); }
+  catch { return normalizeFontScale(document.documentElement.dataset.fontScale); }
+}
+function paintScaleToggle() {
+  document.querySelectorAll("#scaletoggle button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.scale === fontScale());
+  });
+}
+function applyFontScale(step) {
+  const s = normalizeFontScale(step);
+  document.documentElement.dataset.fontScale = s;
+  try { localStorage.setItem(FONT_SCALE_KEY, s); } catch { /* private mode */ }
+  paintScaleToggle();
+}
+$("scaletoggle").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-scale]");
+  if (b) applyFontScale(b.dataset.scale);
+});
+
+// ---------- settings sheet ----------
+let settingsReturn = "view-tracker";
+$("settings-btn").addEventListener("click", () => {
+  const current = ["view-tracker", "view-progress", "view-setup", "view-admin"]
+    .find((v) => !$(v).classList.contains("hidden"));
+  settingsReturn = current || (state.plan ? "view-tracker" : "view-setup");
+  paintScaleToggle();
+  paintUnitToggle();
+  showOnly("view-settings");
+});
+$("settings-back").addEventListener("click", () => {
+  showOnly(settingsReturn);
+  // Pick up unit changes made in Settings.
+  if (settingsReturn === "view-tracker" && state.plan) renderTracker(false);
+  if (settingsReturn === "view-progress") renderProgress();
+});
+$("settings-feedback").addEventListener("click", () => openFeedback());
+$("settings-edit-plan").addEventListener("click", () => {
+  if (state.plan) openEditor(state.plan, state.slot);
+  else showOnly("view-setup");
 });
 
 // ---------- dates ----------
@@ -96,7 +144,7 @@ function prettyDate(dateStr) {
 
 // ---------- shell ----------
 function showOnly(id) {
-  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin", "view-feedback"]) {
+  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin", "view-feedback", "view-settings"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
   // Floating ball: tracker (tap = Progress) and Progress (tap = back to
@@ -190,13 +238,14 @@ function initInstallHint() {
 async function boot() {
   initInstallHint();
   paintUnitToggle();
+  paintScaleToggle();
   renderTemplateList();
   try {
     const { status, data } = await api("/api/auth/me");
     if (status === 401) { showOnly("view-login"); return; }
     if (!data || !data.ok) throw new Error("auth check failed");
     state.me = { email: data.email, is_admin: data.is_admin === true };
-    $("user-email").textContent = data.email;
+    $("settings-email").textContent = data.email;
     $("user-box").classList.remove("hidden");
     // Admin entry point only exists for allowlisted emails; the stats
     // endpoint re-checks server-side regardless.
@@ -722,7 +771,7 @@ function renderExerciseCard(day, ex, idx) {
     if (ex.demo_url || ex.alt) {
       const btn = el("button", "btn play", "▶ Demo");
       btn.type = "button";
-      const drawer = el("div", "hidden");
+      const drawer = el("div", "demo-drawer hidden");
       btn.onclick = () => {
         const opening = drawer.classList.contains("hidden");
         if (opening && !drawer.dataset.built) {
@@ -925,7 +974,6 @@ function renderSetRows(day, ex, card) {
   return box;
 }
 
-$("edit-plan-btn").addEventListener("click", () => openEditor(state.plan, state.slot));
 
 // ---------- rest timer ----------
 const rest = { total: 0, endsAt: 0, remainingMs: 0, paused: false, interval: null, label: "" };
@@ -1600,7 +1648,7 @@ async function renderAdmin() {
 }
 
 // ---------- feedback / feature-request queue ----------
-// Signed-in users submit from the tracker footer; the server knows their
+// Signed-in users submit from Settings (gear); the server knows their
 // email from the session. The owner triages in the Admin screen below.
 function openFeedback() {
   $("feedback-form-card").classList.remove("hidden");
@@ -1613,7 +1661,6 @@ function feedbackError(msg) {
   e.textContent = msg;
   e.classList.remove("hidden");
 }
-$("feedback-btn").addEventListener("click", openFeedback);
 $("feedback-back").addEventListener("click", () => { showOnly("view-tracker"); renderTracker(false); });
 $("feedback-done-back").addEventListener("click", () => { showOnly("view-tracker"); renderTracker(false); });
 $("feedback-again").addEventListener("click", () => {

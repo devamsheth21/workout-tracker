@@ -107,14 +107,22 @@ h1.brand .brand-sub span {
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .brand-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-header.app .user { font-size: 12px; color: var(--faint); text-align: right; padding-top: 10px; min-width: 0; }
-header.app .user #user-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 38vw; }
-/* Admin and Sign out are deliberately far apart with distinct shapes:
-   the owner misclicked Sign out when they sat side by side as text links. */
+header.app .user { text-align: right; padding-top: 10px; min-width: 0; }
+/* Header right side is only the Admin pill + settings gear. Email and
+   Sign out live in Settings — the owner misclicked Sign out when it sat
+   in the header, so it now sits alone at the bottom of the sheet. */
 header.app .user-actions {
-  display: flex; align-items: center; justify-content: flex-end;
-  gap: 22px; margin-top: 8px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
 }
+header.app .gear-btn {
+  appearance: none; cursor: pointer; flex: 0 0 auto;
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--panel2); border: 1px solid var(--line2); color: var(--muted);
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  transition: .15s;
+}
+header.app .gear-btn svg { width: 21px; height: 21px; pointer-events: none; }
+header.app .gear-btn:active { transform: scale(.94) rotate(30deg); color: var(--ember2); }
 header.app .admin-pill {
   appearance: none; cursor: pointer; font-family: var(--body);
   border: 1px solid rgba(255,90,44,.55); border-radius: 999px;
@@ -123,15 +131,8 @@ header.app .admin-pill {
   padding: 10px 18px; min-height: 42px;
 }
 header.app .admin-pill:active { transform: scale(.96); }
-header.app .signout-btn {
-  appearance: none; cursor: pointer; font-family: var(--body);
-  background: none; border: none; color: var(--faint);
-  font-size: 13px; font-weight: 600; padding: 10px 2px; min-height: 42px;
-}
-header.app .signout-btn:active { color: var(--muted); }
 .hint { margin-top: 12px; color: var(--faint); font-size: .76rem; line-height: 1.5; }
 .hint b { color: var(--muted); }
-.unitbar { display: flex; align-items: center; gap: 10px; margin-top: 13px; }
 .splitbar { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 .splittoggle button { padding: 9px 15px; }
 .splittoggle button:disabled { opacity: .55; }
@@ -600,3 +601,107 @@ textarea#import-text { min-height: 150px; font-family: ui-monospace, monospace; 
 .fb-meta { font-size: .72rem; color: var(--faint); margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
 .fb-msg { font-size: .9rem; line-height: 1.5; color: var(--ink); margin: 0 0 10px; overflow-wrap: break-word; white-space: pre-wrap; }
 .fb-actions { display: flex; gap: 8px; }
+
+/* ---------- settings sheet ---------- */
+.settings-card { padding: 18px 16px 16px; }
+.set-label {
+  font-size: .68rem; color: var(--faint); text-transform: uppercase;
+  letter-spacing: .14em; font-weight: 700; margin: 4px 0 8px;
+}
+.settoggle { display: flex; width: 100%; margin-bottom: 18px; }
+.settoggle button {
+  flex: 1; padding: 10px 6px; font-size: .95rem; line-height: 1.25;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  min-height: 52px; justify-content: center;
+}
+.settoggle button small { font-size: .66rem; font-weight: 600; opacity: .75; }
+.set-row {
+  appearance: none; cursor: pointer; font-family: var(--body);
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  background: var(--panel2); border: 1px solid var(--line2); color: var(--ink);
+  border-radius: 12px; padding: 14px; margin-bottom: 10px;
+  font-size: .95rem; font-weight: 600; min-height: 52px; text-align: left;
+}
+.set-row:active { transform: scale(.99); }
+.set-chev { color: var(--faint); font-size: 1.2rem; line-height: 1; }
+.set-email {
+  color: var(--faint); font-size: .8rem; margin: 16px 2px 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.set-signout {
+  appearance: none; cursor: pointer; font-family: var(--body);
+  width: 100%; background: transparent; color: #ff9a8a;
+  border: 1px solid rgba(239,68,68,.45); border-radius: 12px;
+  padding: 13px; font-size: .95rem; font-weight: 600; min-height: 50px;
+}
+.set-signout:active { background: rgba(239,68,68,.1); }
+
+/* ---------- text size / density ----------
+   Step is stamped on <html data-font-scale> (pre-paint in index.html).
+   M is the untouched default. S compresses exercise cards to one-line
+   rows so a whole day fits a phone screen; L enlarges type and targets.
+   Ball and rest timer are fixed-size and unaffected. */
+html[data-font-scale="s"] { font-size: 14px; }
+html[data-font-scale="l"] { font-size: 18px; }
+
+/* Compact chrome */
+html[data-font-scale="s"] header.app { padding-top: calc(10px + env(safe-area-inset-top)); }
+html[data-font-scale="s"] h1.brand { font-size: clamp(2rem, 11vw, 3rem); }
+html[data-font-scale="s"] .hint { display: none; }
+html[data-font-scale="s"] .p-sum { margin: 6px 0 2px; }
+html[data-font-scale="s"] .p-stat { padding: 7px 10px; }
+html[data-font-scale="s"] .p-stat .n { font-size: 1.15rem; }
+html[data-font-scale="s"] .splitbar { margin-top: 8px; }
+html[data-font-scale="s"] .splittoggle button { padding: 6px 12px; }
+html[data-font-scale="s"] .daytabs { padding: 8px 0 4px; }
+html[data-font-scale="s"] .daytab { min-height: 38px; padding: 6px 12px; }
+html[data-font-scale="s"] .day-head { padding: 8px 4px 6px; }
+html[data-font-scale="s"] .day-title { font-size: 1.35rem; margin: 3px 0 5px; }
+html[data-font-scale="s"] .day-note { font-size: .76rem; }
+html[data-font-scale="s"] .track { margin-top: 7px; height: 5px; }
+html[data-font-scale="s"] .track-label { margin-top: 4px; font-size: .68rem; }
+html[data-font-scale="s"] .card { padding: 12px; margin-bottom: 9px; border-radius: 16px; }
+
+/* Compact exercise card: one-line row. Head (name + summary) left,
+   weight + tick right, Demo/How-to as small affordances underneath,
+   drawers full-width when opened. */
+html[data-font-scale="s"] .card.ex {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px;
+  padding: 8px 10px 8px 14px; margin-bottom: 6px; border-radius: 14px;
+}
+html[data-font-scale="s"] .ex-head { flex: 1 1 52%; min-width: 0; }
+html[data-font-scale="s"] .ex .idx,
+html[data-font-scale="s"] .ex .diagram,
+html[data-font-scale="s"] .ex .ex-cue,
+html[data-font-scale="s"] .ex .beg,
+html[data-font-scale="s"] .ex .pr { display: none; }
+html[data-font-scale="s"] .ex-info { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 7px; row-gap: 2px; }
+html[data-font-scale="s"] .ex-name { font-size: .98rem; margin: 0; }
+html[data-font-scale="s"] .metrics { margin: 0; gap: 5px; }
+html[data-font-scale="s"] .pill { font-size: .7rem; padding: 3px 7px; border-radius: 7px; }
+html[data-font-scale="s"] button.pill.rest { min-height: 26px; }
+html[data-font-scale="s"] .ex-target { margin: 0; font-size: .62rem; }
+html[data-font-scale="s"] .ex-foot {
+  order: 2; margin: 0 0 0 auto; border-top: 0; padding: 0; flex: 0 0 auto;
+}
+html[data-font-scale="s"] .ex-tick-row { gap: 6px; }
+html[data-font-scale="s"] .ex-w-label { display: none; }
+html[data-font-scale="s"] .ex-weight { width: 58px; padding: 8px 4px; font-size: .92rem; border-radius: 8px; }
+html[data-font-scale="s"] .sets-toggle { min-height: 34px; padding: 5px 9px; font-size: .7rem; margin-left: 0; }
+html[data-font-scale="s"] .ex-tick { flex-basis: 44px; width: 44px; height: 44px; font-size: 21px; }
+html[data-font-scale="s"] .ex .actions { order: 3; width: 100%; margin-top: 5px; gap: 6px; }
+html[data-font-scale="s"] .ex .actions .btn { min-height: 32px; padding: 5px 10px; font-size: .72rem; border-radius: 8px; }
+html[data-font-scale="s"] .ex .demo-drawer,
+html[data-font-scale="s"] .ex .demo-frame,
+html[data-font-scale="s"] .ex .howto-drawer,
+html[data-font-scale="s"] .ex .sets-wrap { order: 4; flex: 1 1 100%; min-width: 0; }
+html[data-font-scale="s"] .finisher { padding: 9px 12px; font-size: .78rem; }
+
+/* Large: bigger type (root scale), roomier cards, bigger tick. */
+html[data-font-scale="l"] .card { padding: 19px 17px 17px; margin-bottom: 15px; }
+html[data-font-scale="l"] .ex-name { font-size: 1.12rem; }
+html[data-font-scale="l"] .ex-tick { flex-basis: 64px; width: 64px; height: 64px; font-size: 30px; }
+html[data-font-scale="l"] .ex-weight { width: 104px; padding: 14px 8px; }
+html[data-font-scale="l"] .sets-toggle { min-height: 46px; padding: 10px 14px; }
+html[data-font-scale="l"] .btn { min-height: 50px; }
+html[data-font-scale="l"] .daytab { min-height: 54px; }

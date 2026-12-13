@@ -22,6 +22,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+  // Apply the saved text size before first paint (no density flash).
+  try {
+    var fs = localStorage.getItem("forge_font_scale");
+    document.documentElement.dataset.fontScale = (fs === "s" || fs === "l") ? fs : "m";
+  } catch (e) { document.documentElement.dataset.fontScale = "m"; }
+</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -31,21 +38,15 @@
     <div class="brand-row">
       <h1 class="brand">FORGE<span class="brand-sub"><span>Train</span><span aria-hidden="true">·</span><span>Log</span><span aria-hidden="true">·</span><span>Progress</span></span></h1>
       <div class="user hidden" id="user-box">
-        <div id="user-email"></div>
         <div class="user-actions">
           <button id="admin-btn" class="admin-pill hidden" type="button">Admin</button>
-          <button id="signout-btn" class="signout-btn" type="button">Sign out</button>
+          <button id="settings-btn" class="gear-btn" type="button" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
       </div>
     </div>
     <div class="hint">Opening a workout day logs your visit · tap <b>rest</b> to start a timer · tap <b>▶</b> for the demo. Everything saves to your account.</div>
-    <div class="unitbar">
-      <span class="unitlabel">Weights in</span>
-      <div class="unittoggle" id="unittoggle" role="group" aria-label="Weight unit">
-        <button type="button" data-u="lb">lb</button>
-        <button type="button" data-u="kg">kg</button>
-      </div>
-    </div>
   </header>
 
   <div id="banner" class="banner hidden" role="alert"></div>
@@ -111,7 +112,7 @@
         <li><b>Watch the demo</b> before a new movement, and tap <b>How to</b> on any exercise for step-by-step form advice and the mistake to avoid. Start at the light end of the beginner range until the form feels solid.</li>
         <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
         <li><b>Tap the floating ball</b> to check Progress: your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach. On Progress, tap the ball again to jump back to training — and you can drag it out of the way while you scroll.</li>
-        <li><b>Want something changed?</b> Tap <b>Feedback</b> at the bottom of this page — feature requests and bugs go straight into the queue.</li>
+        <li><b>Want something changed?</b> Tap the <b>⚙ gear</b> up top, then <b>Feedback</b> — feature requests and bugs go straight into the queue. Settings is also where you pick your text size (S squeezes the whole day onto one screen) and lb/kg.</li>
         <li><b>Switch splits with the 5/4/3/2 toggle</b> up top — each split keeps its own saved plan, so a busy-week 3-day never overwrites your 5-day. <b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, or build and edit the current split by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
@@ -127,10 +128,6 @@
         <li><b>Form first:</b> the last two reps should be hard, not ugly. If form breaks, the weight is too heavy today.</li>
       </ul>
     </div>
-    <p class="reset-row">
-      <button class="btn ghost" id="edit-plan-btn" type="button">Edit my plan</button>
-      <button class="btn ghost" id="feedback-btn" type="button">💡 Feedback</button>
-    </p>
   </section>
 
   <!-- Progress: streak chips, logging calendar, weekly sessions, lifts, body weight -->
@@ -240,6 +237,31 @@
         <button class="btn ghost" id="feedback-again" type="button">Send another</button>
         <button class="btn primary" id="feedback-done-back" type="button">Back to workout</button>
       </p>
+    </div>
+  </section>
+
+  <!-- Settings: text size, unit, feedback, plan, account -->
+  <section id="view-settings" class="hidden" aria-label="Settings">
+    <div class="sheet-head">
+      <h2 class="disp">Settings</h2>
+      <button class="btn small ghost" id="settings-back" type="button">← Back to workout</button>
+    </div>
+    <div class="card settings-card">
+      <div class="set-label" id="set-scale-label">Text size</div>
+      <div class="unittoggle settoggle" id="scaletoggle" role="group" aria-labelledby="set-scale-label">
+        <button type="button" data-scale="s">S<small>Compact</small></button>
+        <button type="button" data-scale="m">M<small>Default</small></button>
+        <button type="button" data-scale="l">L<small>Large</small></button>
+      </div>
+      <div class="set-label" id="set-unit-label">Weight unit</div>
+      <div class="unittoggle settoggle" id="unittoggle" role="group" aria-labelledby="set-unit-label">
+        <button type="button" data-u="lb">lb</button>
+        <button type="button" data-u="kg">kg</button>
+      </div>
+      <button class="set-row" id="settings-feedback" type="button"><span>💡 Feedback</span><span class="set-chev" aria-hidden="true">›</span></button>
+      <button class="set-row" id="settings-edit-plan" type="button"><span>Edit my plan</span><span class="set-chev" aria-hidden="true">›</span></button>
+      <div class="set-email" id="settings-email"></div>
+      <button class="set-signout" id="signout-btn" type="button">Sign out</button>
     </div>
   </section>
 
