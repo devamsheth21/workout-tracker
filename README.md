@@ -13,7 +13,8 @@ make your own.
   you, and you're in. No password to create or forget, and you stay
   signed in on your phone until you sign out.
 - **Pick a split that fits your week.** 5-day, 4-day, 3-day, or 2-day
-  starter plans, each with demos, form cues, and beginner starting-weight
+  starter plans, each with demos, form cues, step-by-step How-to advice,
+  and beginner starting-weight
   hints. Flip between splits with the toggle up top — each split keeps
   its own saved plan, so a busy-week 3-day never overwrites your 5-day.
   Using just one split is fine; the others wait as defaults.

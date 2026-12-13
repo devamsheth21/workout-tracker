@@ -53,6 +53,18 @@ const cases = [
   ["alt bad demo_url", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith", demo_url: "https://example.com/page" }; }), false],
   ["alt unknown field", mutate((p) => { p.days[0].exercises[1].alt = { label: "Smith", demo_url: "https://youtu.be/VXaBbUYMfIs", sets: 3 }; }), false],
   ["alt not an object", mutate((p) => { p.days[0].exercises[1].alt = "smith"; }), false],
+  ["steps + avoid ok", mutate((p) => { p.days[0].exercises[0].steps = ["Lie flat", "Press up"]; p.days[0].exercises[0].avoid = "Bouncing the bar"; }), true],
+  ["steps + avoid null ok", mutate((p) => { p.days[0].exercises[0].steps = null; p.days[0].exercises[0].avoid = null; }), true],
+  ["steps absent ok (old saved plans)", mutate((p) => { delete p.days[0].exercises[0].steps; delete p.days[0].exercises[0].avoid; }), true],
+  ["steps not an array", mutate((p) => { p.days[0].exercises[0].steps = "Lie flat"; }), false],
+  ["steps empty array", mutate((p) => { p.days[0].exercises[0].steps = []; }), false],
+  ["steps too many", mutate((p) => { p.days[0].exercises[0].steps = Array(7).fill("step"); }), false],
+  ["step too long", mutate((p) => { p.days[0].exercises[0].steps = ["x".repeat(201)]; }), false],
+  ["step not a string", mutate((p) => { p.days[0].exercises[0].steps = [42]; }), false],
+  ["step empty string", mutate((p) => { p.days[0].exercises[0].steps = [""]; }), false],
+  ["avoid too long", mutate((p) => { p.days[0].exercises[0].avoid = "x".repeat(241); }), false],
+  ["avoid not a string", mutate((p) => { p.days[0].exercises[0].avoid = 42; }), false],
+  ["avoid empty string", mutate((p) => { p.days[0].exercises[0].avoid = ""; }), false],
 ];
 
 for (const [name, plan, expectOk] of cases) {

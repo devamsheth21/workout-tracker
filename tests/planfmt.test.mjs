@@ -69,7 +69,7 @@ test("buildImportPrompt: example JSON in the prompt passes the real validator", 
   const example = JSON.parse(m[1]);
   const result = validatePlan(example);
   assert.deepEqual(result, { ok: true, errors: [] });
-  for (const term of ["reps_min", "duration_seconds", "rest_seconds", "mode", "unknown fields are rejected"]) {
+  for (const term of ["reps_min", "duration_seconds", "rest_seconds", "mode", "steps", "avoid", "unknown fields are rejected"]) {
     assert.ok(prompt.includes(term), `prompt mentions ${term}`);
   }
 });

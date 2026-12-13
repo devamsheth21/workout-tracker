@@ -155,6 +155,8 @@ Output ONLY the JSON, in a single code block, with no explanation before or afte
   - Optional "target": main muscle, e.g. "Chest" (max 80 chars).
   - Optional "cue": one short form cue (max 200 chars).
   - Optional "beginner": starting-weight hint, e.g. "Start light: 10-15 lb per hand" (max 120 chars).
+  - Optional "steps": How-to advice, 1-6 short imperative steps (max 200 chars each), e.g. ["Lie flat, feet planted", "Lower to mid-chest", "Press up"].
+  - Optional "avoid": the one common mistake to avoid (max 240 chars), e.g. "Flaring elbows to 90 degrees".
   - Optional "demo_url": only a YouTube watch URL (https://www.youtube.com/watch?v=...) or direct .gif/.mp4 link. Omit if unsure; never invent a video id.
   - Optional "alt": {"label": "Smith machine version", "demo_url": "..."} for an alternate version of the exercise. Omit unless I asked for one.
 - Use sensible defaults for anything I didn't specify (rest 60-90s, mode by equipment) instead of asking follow-ups.
@@ -183,7 +185,9 @@ Example of the exact format (one day shown; include all my days):
           "mode": "bar",
           "target": "Chest",
           "cue": "Feet planted, bar to mid-chest",
-          "beginner": "Start light: 45-90 lb total, start with the empty bar"
+          "beginner": "Start light: 45-90 lb total, start with the empty bar",
+          "steps": ["Lie flat, eyes under the bar, feet planted", "Grip just wider than shoulders and unrack", "Lower under control to mid-chest", "Press up and slightly back"],
+          "avoid": "Flaring elbows straight out to 90 degrees"
         },
         {
           "name": "Incline DB Press",

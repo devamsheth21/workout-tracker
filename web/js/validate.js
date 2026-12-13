@@ -43,7 +43,7 @@ export function validatePlanClient(plan) {
     day.exercises.forEach((ex, ei) => {
       const ep = `${dp}.exercises[${ei}]`;
       if (!isObj(ex)) { errors.push({ path: ep, message: "must be an object" }); return; }
-      const allowedEx = new Set(["name", "sets", "reps_min", "reps_max", "duration_seconds", "rest_seconds", "mode", "demo_url", "target", "cue", "beginner", "alt"]);
+      const allowedEx = new Set(["name", "sets", "reps_min", "reps_max", "duration_seconds", "rest_seconds", "mode", "demo_url", "target", "cue", "beginner", "steps", "avoid", "alt"]);
       for (const k of Object.keys(ex)) if (!allowedEx.has(k)) errors.push({ path: `${ep}.${k}`, message: "unknown field" });
       if (typeof ex.name !== "string" || !ex.name) errors.push({ path: `${ep}.name`, message: "is required" });
       else if (ex.name.length > 80) errors.push({ path: `${ep}.name`, message: "must be at most 80 characters" });
@@ -75,6 +75,17 @@ export function validatePlanClient(plan) {
       if (ex.target != null && (typeof ex.target !== "string" || ex.target.length > 80)) errors.push({ path: `${ep}.target`, message: "must be at most 80 characters" });
       if (ex.cue != null && (typeof ex.cue !== "string" || ex.cue.length > 200)) errors.push({ path: `${ep}.cue`, message: "must be at most 200 characters" });
       if (ex.beginner != null && (typeof ex.beginner !== "string" || ex.beginner.length < 1 || ex.beginner.length > 120)) errors.push({ path: `${ep}.beginner`, message: "must be 1–120 characters" });
+      if (ex.steps != null) {
+        if (!Array.isArray(ex.steps)) {
+          errors.push({ path: `${ep}.steps`, message: "must be an array of strings" });
+        } else {
+          if (ex.steps.length < 1 || ex.steps.length > 6) errors.push({ path: `${ep}.steps`, message: "must have 1-6 steps" });
+          ex.steps.forEach((step, i) => {
+            if (typeof step !== "string" || step.length < 1 || step.length > 200) errors.push({ path: `${ep}.steps[${i}]`, message: "must be 1–200 characters" });
+          });
+        }
+      }
+      if (ex.avoid != null && (typeof ex.avoid !== "string" || ex.avoid.length < 1 || ex.avoid.length > 240)) errors.push({ path: `${ep}.avoid`, message: "must be 1–240 characters" });
       if (ex.alt != null) {
         if (!isObj(ex.alt)) {
           errors.push({ path: `${ep}.alt`, message: "must be an object" });

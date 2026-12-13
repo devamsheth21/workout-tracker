@@ -8,6 +8,7 @@ import { validatePlanClient } from "./validate.js";
 import { weeklySessions } from "./stats.js";
 import { detectPlatform, installSteps, shouldShowInstallHint } from "./install.js";
 import { exerciseTickPayloads, countDoneSets, isExerciseDone, prefillWeightLb } from "./tick.js";
+import { howtoFor, stepsToText, parseStepsText } from "./howto.js";
 import {
   formatSetsReps,
   formatRest,
@@ -645,6 +646,37 @@ function updateDayProgress(day) {
     : `${total} exercises planned. Tick each one off as you finish it.`;
 }
 
+// "How to" expand: numbered steps + Avoid callout, like FORGE-personal.
+// Plan-provided steps/avoid win; the built-in library (howto.js) fills in
+// for saved plans that predate the fields. Returns null when neither has
+// anything for this exercise.
+function buildHowto(ex) {
+  const howto = howtoFor(ex);
+  if (!howto) return null;
+  const btn = el("button", "btn howto-btn", "How to");
+  btn.type = "button";
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", `How to do ${ex.name}`);
+  const drawer = el("div", "howto-drawer hidden");
+  if (howto.steps) {
+    const ol = el("ol", "howto-steps");
+    for (const step of howto.steps) ol.append(el("li", null, step));
+    drawer.append(ol);
+  }
+  if (howto.avoid) {
+    const avoid = el("div", "avoid");
+    avoid.append(el("b", null, "Avoid "), document.createTextNode(howto.avoid));
+    drawer.append(avoid);
+  }
+  btn.onclick = () => {
+    const opening = drawer.classList.contains("hidden");
+    drawer.classList.toggle("hidden", !opening);
+    btn.setAttribute("aria-expanded", opening ? "true" : "false");
+    btn.textContent = opening ? "▽ Hide how to" : "How to";
+  };
+  return { btn, drawer };
+}
+
 function renderExerciseCard(day, ex, idx) {
   const card = el("div", "card ex");
   card.style.animationDelay = `${0.02 + idx * 0.04}s`;
@@ -683,26 +715,35 @@ function renderExerciseCard(day, ex, idx) {
   head.append(info);
   card.append(head);
 
-  if (ex.demo_url || ex.alt) {
+  const howto = buildHowto(ex);
+  if (ex.demo_url || ex.alt || howto) {
     const actions = el("div", "actions");
-    const btn = el("button", "btn play", "▶ Demo");
-    btn.type = "button";
-    const drawer = el("div", "hidden");
-    btn.onclick = () => {
-      const opening = drawer.classList.contains("hidden");
-      if (opening && !drawer.dataset.built) {
-        if (ex.demo_url) drawer.append(buildDemo(ex.demo_url, ex.name));
-        if (ex.alt) {
-          drawer.append(el("div", "demo-label", ex.alt.label));
-          drawer.append(buildDemo(ex.alt.demo_url, ex.alt.label));
+    const drawers = [];
+    if (ex.demo_url || ex.alt) {
+      const btn = el("button", "btn play", "▶ Demo");
+      btn.type = "button";
+      const drawer = el("div", "hidden");
+      btn.onclick = () => {
+        const opening = drawer.classList.contains("hidden");
+        if (opening && !drawer.dataset.built) {
+          if (ex.demo_url) drawer.append(buildDemo(ex.demo_url, ex.name));
+          if (ex.alt) {
+            drawer.append(el("div", "demo-label", ex.alt.label));
+            drawer.append(buildDemo(ex.alt.demo_url, ex.alt.label));
+          }
+          drawer.dataset.built = "1";
         }
-        drawer.dataset.built = "1";
-      }
-      drawer.classList.toggle("hidden", !opening);
-      btn.textContent = opening ? "▽ Hide demo" : "▶ Demo";
-    };
-    actions.append(btn);
-    card.append(actions, drawer);
+        drawer.classList.toggle("hidden", !opening);
+        btn.textContent = opening ? "▽ Hide demo" : "▶ Demo";
+      };
+      actions.append(btn);
+      drawers.push(drawer);
+    }
+    if (howto) {
+      actions.append(howto.btn);
+      drawers.push(howto.drawer);
+    }
+    card.append(actions, ...drawers);
   }
 
   card.append(renderExerciseTick(day, ex, card));
@@ -1561,7 +1602,7 @@ function blankExercise() {
   return {
     name: "", sets: 3, reps_min: 10, reps_max: 10, duration_seconds: null,
     rest_seconds: 60, mode: "each", demo_url: null, target: "", cue: "",
-    beginner: null, alt: null,
+    beginner: null, steps: null, avoid: null, alt: null,
   };
 }
 function openEditor(plan, slot = state.slot) {
@@ -1613,6 +1654,16 @@ function labeledInput(label, value, onInput) {
   inp.value = value;
   inp.addEventListener("input", () => onInput(inp.value));
   wrap.append(l, inp);
+  return wrap;
+}
+function labeledTextarea(label, value, onInput) {
+  const wrap = document.createElement("div");
+  const l = el("label", "small", label);
+  const ta = document.createElement("textarea");
+  ta.rows = 4;
+  ta.value = value;
+  ta.addEventListener("input", () => onInput(ta.value));
+  wrap.append(l, ta);
   return wrap;
 }
 function stepper(label, value, min, max, step, onChange) {
@@ -1768,12 +1819,14 @@ function renderExerciseRow(day, ex, idx) {
   row.append(grid);
 
   const details = el("details", "ed-details");
-  const summary = el("summary", null, "Details: demo, cue, beginner hint, alt version");
+  const summary = el("summary", null, "Details: demo, cue, beginner hint, how to, alt version");
   const fields = el("div", "fields");
   fields.append(
     labeledInput("Demo URL (optional, YouTube or .gif/.mp4)", ex.demo_url || "", (v) => { ex.demo_url = v || null; }),
     labeledInput("Cue (optional, one line)", ex.cue || "", (v) => { ex.cue = v || null; }),
     labeledInput("Beginner hint (optional, e.g. Start light: 20–30 lb each hand)", ex.beginner || "", (v) => { ex.beginner = v || null; }),
+    labeledTextarea("How to steps (optional, one step per line, max 6)", stepsToText(ex.steps), (v) => { ex.steps = parseStepsText(v); }),
+    labeledInput("Avoid (optional, the one common mistake)", ex.avoid || "", (v) => { ex.avoid = v || null; }),
     labeledInput("Alt version label (optional, e.g. Smith machine version)", ex.alt?.label || "", (v) => {
       if (!v && !ex.alt?.demo_url) ex.alt = null;
       else ex.alt = { label: v, demo_url: ex.alt?.demo_url || "" };
@@ -2015,6 +2068,12 @@ function renderPreviewDay(day) {
     if (ex.alt) info.append(el("div", "demo-label", `Alt: ${ex.alt.label}`));
     cardHead.append(info);
     card.append(cardHead);
+    const howto = buildHowto(ex);
+    if (howto) {
+      const actions = el("div", "actions");
+      actions.append(howto.btn);
+      card.append(actions, howto.drawer);
+    }
     wrap.append(card);
   });
   if (day.finisher) {

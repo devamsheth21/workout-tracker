@@ -47,6 +47,8 @@ Unknown day fields are rejected.
 | `target` | string \| null | Optional, ≤80 chars. Muscle(s) trained, e.g. `"Chest, front delts, triceps"`. Drives the muscle diagram shown on the card. |
 | `cue` | string \| null | Optional, ≤200 chars. Short form cue shown on the card. |
 | `beginner` | string \| null | Optional, ≤120 chars. Beginner starting-weight hint shown on the card, e.g. `"Start light: 45–90 lb total (20–40 kg)"`. |
+| `steps` | array \| null | Optional How-to advice: 1–6 short imperative steps, each 1–200 chars. Shown numbered in the card's "How to" expand. |
+| `avoid` | string \| null | Optional, 1–240 chars. The one common mistake to avoid, shown as a callout under the steps. |
 | `alt` | object \| null | Optional alternate version of the exercise shown inside the same card: `{ "label": "Smith machine version", "demo_url": "https://…" }`. `label` required ≤60 chars; `demo_url` required, same URL rules as `demo_url`. No other fields. |
 
 Unknown exercise fields are rejected.
@@ -74,7 +76,9 @@ Unknown exercise fields are rejected.
           "mode": "bar",
           "demo_url": "https://www.youtube.com/watch?v=gQ3afio08V8",
           "target": "Chest, front delts, triceps",
-          "cue": "Bar touches mid-chest, elbows ~45°."
+          "cue": "Bar touches mid-chest, elbows ~45°.",
+          "steps": ["Lie flat, eyes under the bar, feet planted", "Lower under control to mid-chest", "Press up and slightly back"],
+          "avoid": "Flaring elbows straight out to 90°."
         }
       ]
     }

@@ -20,6 +20,13 @@
           "target": "Chest, front delts, triceps",
           "cue": "Lower to chest, press up without flaring elbows past 75°.",
           "beginner": "Start light: 45–90 lb total (20–40 kg) · start with the empty bar",
+          "steps": [
+            "Lie flat, eyes under the bar, feet planted, slight arch in the lower back.",
+            "Grip just wider than shoulders; unrack and hold over your chest.",
+            "Lower under control to mid-chest, elbows ~45–75° from your body.",
+            "Press up and slightly back toward your face — don't bounce off the chest."
+          ],
+          "avoid": "Flaring elbows straight out to 90° — it hammers the shoulders.",
           "alt": null
         },
         {
@@ -34,6 +41,13 @@
           "target": "Upper chest, front delts",
           "cue": "Bench ~30°. Press up and slightly in, don't lock elbows hard.",
           "beginner": "Start light: 20–30 lb each hand (10–14 kg)",
+          "steps": [
+            "Set the bench to about 30° (one or two notches up).",
+            "Start with dumbbells at upper-chest level, elbows under wrists.",
+            "Press up and slightly together until arms are nearly straight.",
+            "Lower slowly until you feel a stretch across the upper chest."
+          ],
+          "avoid": "Setting the bench too steep (>45°) — it becomes a shoulder press.",
           "alt": {
             "label": "Smith machine version",
             "demo_url": "https://www.youtube.com/watch?v=VXaBbUYMfIs"
@@ -51,6 +65,13 @@
           "target": "Shoulders, triceps",
           "cue": "Press straight overhead, ribs down, no arching.",
           "beginner": "Start light: 15–20 lb each hand (7.5–10 kg)",
+          "steps": [
+            "Sit tall (or stand) with dumbbells at ear height, palms forward.",
+            "Brace your core and keep ribs down — don't lean back.",
+            "Press straight up until arms are nearly locked.",
+            "Lower under control back to ear height."
+          ],
+          "avoid": "Arching the lower back and turning it into an incline press.",
           "alt": null
         },
         {
@@ -65,6 +86,13 @@
           "target": "Side delts (shoulder width)",
           "cue": "Slight elbow bend, raise to shoulder height, lead with elbows.",
           "beginner": "Start light: 10–15 lb each hand (4–6 kg)",
+          "steps": [
+            "Stand with light dumbbells at your sides, tiny bend in the elbows.",
+            "Raise out to the sides leading with your elbows, not your hands.",
+            "Stop at shoulder height — hands and elbows roughly level.",
+            "Lower slowly; resist swinging the weight up."
+          ],
+          "avoid": "Going too heavy and shrugging the traps.",
           "alt": null
         },
         {
@@ -79,6 +107,13 @@
           "target": "Triceps",
           "cue": "Elbows pinned to sides, extend fully, control the way back up.",
           "beginner": "Start light: 20–35 lb stack (10–16 kg)",
+          "steps": [
+            "Attach a rope to the high pulley; grab both ends.",
+            "Pin your elbows to your sides and lean in slightly.",
+            "Extend down until arms are straight, spreading the rope at the bottom.",
+            "Return only until forearms are parallel — keep tension."
+          ],
+          "avoid": "Letting elbows drift forward so the shoulders take over.",
           "alt": null
         },
         {
@@ -93,6 +128,13 @@
           "target": "Chest (stretch + squeeze)",
           "cue": "Pulleys at shoulder height, slight elbow bend — hug a big tree.",
           "beginner": "Start light: 20–30 lb stack (8–14 kg)",
+          "steps": [
+            "Set both pulleys to ~shoulder height and grab a handle in each hand.",
+            "Step forward into a staggered stance, chest up, slight forward lean.",
+            "With a soft bend in the elbows, bring the handles together in a wide arc in front of your chest.",
+            "Squeeze the pecs hard where the handles meet, then open slowly to a full stretch."
+          ],
+          "avoid": "Starting with straight arms or letting elbows drop below the wrists.",
           "alt": null
         },
         {
@@ -107,6 +149,13 @@
           "target": "Core, abs",
           "cue": "Forearms + toes, straight line hips to shoulders, squeeze hard.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Forearms under shoulders, legs straight behind.",
+            "Straight line from heels to head — no sagging or piking.",
+            "Squeeze glutes and brace abs like bracing for a punch.",
+            "Breathe normally and hold for time."
+          ],
+          "avoid": "Hips sagging toward the floor or hiking up into a tent.",
           "alt": null
         }
       ],
@@ -130,6 +179,13 @@
           "target": "Quads, glutes, core",
           "cue": "Sit hips back and down, knees track over toes, chest tall.",
           "beginner": "Start light: 45–90 lb total (20–40 kg) · empty bar first, add plates as form holds",
+          "steps": [
+            "Set J-hooks ~chest height; bar on your upper back (not neck).",
+            "Unrack, step back, feet shoulder-width, toes slightly out.",
+            "Break at hips and knees together, sit down between your legs.",
+            "Hit at least parallel, then drive up through mid-foot."
+          ],
+          "avoid": "Knees caving inward or heels lifting off the floor.",
           "alt": null
         },
         {
@@ -144,6 +200,13 @@
           "target": "Hamstrings, glutes, lower back",
           "cue": "Soft knees, push hips back, DBs close to legs, flat back.",
           "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "steps": [
+            "Hold dumbbells in front of your thighs, knees slightly soft.",
+            "Push your hips straight back, DBs sliding down your legs.",
+            "Lower until you feel a strong hamstring stretch (~shin level).",
+            "Drive hips forward to stand tall, squeezing glutes."
+          ],
+          "avoid": "Rounding the back or bending the knees into a squat.",
           "alt": null
         },
         {
@@ -158,6 +221,13 @@
           "target": "Quads, glutes",
           "cue": "Long step, drop back knee toward floor, push through front heel. Per leg.",
           "beginner": "Start light: 15–20 lb each hand (6–10 kg)",
+          "steps": [
+            "Hold a dumbbell in each hand at your sides.",
+            "Step forward into a long stride and lower straight down.",
+            "Drop the back knee toward the floor; front shin stays vertical.",
+            "Push through the front heel to stand, then step through."
+          ],
+          "avoid": "Short steps that shove the front knee way past the toes.",
           "alt": null
         },
         {
@@ -172,6 +242,13 @@
           "target": "Hamstrings",
           "cue": "Curl heels toward glutes, pause at the top, lower slow.",
           "beginner": "Start light: 35–55 lb stack (15–25 kg)",
+          "steps": [
+            "Set the pad just above your heels; adjust the seat.",
+            "Curl your heels toward your glutes as far as comfortable.",
+            "Squeeze the hamstrings for a beat at the top.",
+            "Lower slowly — don't let the stack slam."
+          ],
+          "avoid": "Yanking the weight and dropping it fast.",
           "alt": null
         },
         {
@@ -186,6 +263,13 @@
           "target": "Calves",
           "cue": "Full stretch at the bottom, rise as high onto the toes as you can.",
           "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "steps": [
+            "Balls of the feet on a plate or step edge.",
+            "Hold a dumbbell; let the heels drop for a full stretch.",
+            "Rise up onto your toes as high as possible.",
+            "Pause at the top, then lower slowly to the stretch."
+          ],
+          "avoid": "Bouncing with a tiny range of motion.",
           "alt": null
         },
         {
@@ -200,6 +284,13 @@
           "target": "Lower abs, hip flexors",
           "cue": "Lift knees to chest without swinging, control the lower.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Hang from the pull-up bar, body still.",
+            "Lift your knees toward your chest, curling the pelvis slightly.",
+            "Pause briefly at the top.",
+            "Lower slowly and don't start swinging."
+          ],
+          "avoid": "Using a swing/kip to fling the knees up.",
           "alt": null
         }
       ],
@@ -223,6 +314,13 @@
           "target": "Conditioning, fat loss",
           "cue": "1 min hard / 2 min easy, repeat 8× (~24 min).",
           "beginner": null,
+          "steps": [
+            "Warm up easy for 3 minutes.",
+            "Go hard 1 minute — a pace you couldn't hold a conversation at.",
+            "Ease off 2 minutes at a recovery pace.",
+            "Repeat 1-on/2-off ×8, then cool down."
+          ],
+          "avoid": "Making the 'hard' minute too easy — it should spike your breathing.",
           "alt": null
         },
         {
@@ -237,6 +335,13 @@
           "target": "Core, abs",
           "cue": "Straight line, braced core — same as Day 1.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Forearms under shoulders, legs straight behind.",
+            "Straight line from heels to head — no sagging or piking.",
+            "Squeeze glutes and brace abs like bracing for a punch.",
+            "Breathe normally and hold for time."
+          ],
+          "avoid": "Hips sagging toward the floor or hiking up into a tent.",
           "alt": null
         },
         {
@@ -251,6 +356,13 @@
           "target": "Abs, obliques",
           "cue": "Slow and controlled, elbow to opposite knee, don't yank the neck.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Lie on your back, hands lightly behind your head, knees up.",
+            "Bring one knee in while rotating the opposite elbow toward it.",
+            "Extend the other leg straight without touching the floor.",
+            "Alternate slowly — quality over speed."
+          ],
+          "avoid": "Pulling on your neck and racing the reps.",
           "alt": null
         },
         {
@@ -265,6 +377,13 @@
           "target": "Obliques (love-handle area)",
           "cue": "Lean back slightly, rotate from the ribs, add a plate once easy.",
           "beginner": "Start light: bodyweight · add a light plate once it's easy",
+          "steps": [
+            "Sit with knees bent, lean back ~45°, feet up if you can.",
+            "Hold your hands (or a plate) in front of your chest.",
+            "Rotate to tap the floor on one side.",
+            "Rotate all the way to the other side — one rep each."
+          ],
+          "avoid": "Only moving your arms while the torso stays still.",
           "alt": null
         },
         {
@@ -279,6 +398,13 @@
           "target": "Obliques, deep core",
           "cue": "Hits the love-handle area — stack hips, don't let them sag. Per side.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Lie on your side, forearm under your shoulder, legs stacked.",
+            "Lift your hips into a straight diagonal line.",
+            "Hold, keeping hips high and stacked.",
+            "Finish the time, then switch sides."
+          ],
+          "avoid": "Letting the bottom hip drift toward the floor.",
           "alt": null
         }
       ],
@@ -302,6 +428,13 @@
           "target": "Lats, upper back, biceps",
           "cue": "Pull to upper chest, lead with elbows, full stretch back.",
           "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "steps": [
+            "Grip wider than shoulders; secure thighs under the pad.",
+            "Lean back slightly, chest up.",
+            "Pull the bar to your upper chest, elbows down and back.",
+            "Control it back up to a full overhead stretch."
+          ],
+          "avoid": "Leaning way back and heaving with momentum.",
           "alt": null
         },
         {
@@ -316,6 +449,13 @@
           "target": "Mid-back, lats, biceps",
           "cue": "Chest up, pull to lower ribs, squeeze shoulder blades.",
           "beginner": "Start light: 55–75 lb stack (25–35 kg)",
+          "steps": [
+            "Sit tall, feet planted, slight knee bend, chest up.",
+            "Pull the handle to your lower ribs/stomach.",
+            "Squeeze your shoulder blades together at the end.",
+            "Extend the arms back out slowly for a full stretch."
+          ],
+          "avoid": "Rounding forward and jerking the torso back.",
           "alt": null
         },
         {
@@ -330,6 +470,13 @@
           "target": "Rear delts, upper back (posture)",
           "cue": "Pull rope to face height, elbows high, rotate at the finish.",
           "beginner": "Start light: 20–35 lb stack (10–16 kg)",
+          "steps": [
+            "Set a rope ~face height; grab both ends, thumbs back.",
+            "Step back for tension; arms straight to start.",
+            "Pull toward your face, elbows high and flaring out.",
+            "Rotate so your knuckles face behind you at the end."
+          ],
+          "avoid": "Dropping the elbows and turning it into a low row.",
           "alt": null
         },
         {
@@ -344,6 +491,13 @@
           "target": "Biceps, forearms",
           "cue": "Palms facing in the whole rep, elbows pinned, no swinging.",
           "beginner": "Start light: 15–20 lb each hand (7.5–10 kg)",
+          "steps": [
+            "Dumbbells at your sides, palms facing your thighs.",
+            "Keep elbows pinned to your sides.",
+            "Curl up keeping palms facing inward (hammer grip).",
+            "Lower slowly to a full stretch."
+          ],
+          "avoid": "Swinging the torso to throw the weight up.",
           "alt": null
         },
         {
@@ -358,6 +512,13 @@
           "target": "Biceps",
           "cue": "Palms up, full range, squeeze at the top, lower slow.",
           "beginner": "Start light: 15–20 lb each hand (6–9 kg)",
+          "steps": [
+            "Dumbbells at your sides, palms facing forward.",
+            "Curl up while keeping elbows fixed at your sides.",
+            "Squeeze the biceps hard at the top.",
+            "Lower slowly all the way to straight arms."
+          ],
+          "avoid": "Half-reps and using hip momentum.",
           "alt": null
         },
         {
@@ -372,6 +533,13 @@
           "target": "Chest, front delts, triceps",
           "cue": "To failure — as many good reps as you can. Straight line head to heels, elbows ~45°, chest nearly to the floor.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Hands slightly wider than shoulders, screw your hands into the floor.",
+            "Shoulders down away from ears, brace core, straight line head to heels.",
+            "Lower with elbows ~45° from your body until your chest nearly touches the floor.",
+            "Press up, spreading the shoulder blades apart at the top."
+          ],
+          "avoid": "Flaring elbows to 90° or letting the hips sag.",
           "alt": null
         }
       ],
@@ -395,6 +563,13 @@
           "target": "Quads",
           "cue": "Extend fully, squeeze at the top, lower under control.",
           "beginner": "Start light: 35–55 lb stack (15–25 kg)",
+          "steps": [
+            "Set the seat so knees line up with the pivot.",
+            "Set the ankle pad just above your feet.",
+            "Extend fully and squeeze the quads at the top.",
+            "Lower slowly — don't let the stack slam."
+          ],
+          "avoid": "So much weight you have to swing or slam.",
           "alt": null
         },
         {
@@ -409,6 +584,13 @@
           "target": "Glutes, hamstrings",
           "cue": "Back flat on the floor, drive hips up, squeeze glutes hard at the top.",
           "beginner": "Start light: 20–45 lb total (10–20 kg) · one dumbbell across the hips",
+          "steps": [
+            "Lie on your back, knees bent, feet flat hip-width.",
+            "Rest a dumbbell across your hips and hold it steady.",
+            "Drive through your heels, lift hips until knees, hips and shoulders line up.",
+            "Squeeze glutes for a beat, then lower under control."
+          ],
+          "avoid": "Overarching the lower back instead of squeezing glutes.",
           "alt": null
         },
         {
@@ -423,6 +605,13 @@
           "target": "Quads, glutes (single leg)",
           "cue": "Step back, not forward — front knee stays over the ankle. Per leg.",
           "beginner": "Start light: 15–20 lb each hand (6–10 kg) · bodyweight first, then light dumbbells",
+          "steps": [
+            "Stand tall with a dumbbell in each hand.",
+            "Step one foot straight back, lowering until both knees bend ~90°.",
+            "Keep your torso upright and the front knee over the ankle.",
+            "Drive through the front heel to stand; finish all reps, then switch legs."
+          ],
+          "avoid": "Letting the front knee cave inward or crash down.",
           "alt": null
         },
         {
@@ -437,6 +626,13 @@
           "target": "Calves",
           "cue": "Full stretch, full squeeze at the top — same as Day 2.",
           "beginner": "Start light: 20–35 lb each hand (10–16 kg)",
+          "steps": [
+            "Balls of the feet on a plate or step edge.",
+            "Hold a dumbbell; let the heels drop for a full stretch.",
+            "Rise up onto your toes as high as possible.",
+            "Pause at the top, then lower slowly to the stretch."
+          ],
+          "avoid": "Bouncing with a tiny range of motion.",
           "alt": null
         },
         {
@@ -451,6 +647,13 @@
           "target": "Lower abs, core",
           "cue": "Straighter legs than the knee-raise — keep the swing out of it.",
           "beginner": "Start light: bodyweight",
+          "steps": [
+            "Hang from the bar, body still, legs fairly straight.",
+            "Raise your legs toward parallel using your abs.",
+            "Curl the pelvis up slightly at the top.",
+            "Lower slowly and controlled without swinging."
+          ],
+          "avoid": "Kicking/swinging to generate momentum.",
           "alt": null
         }
       ],

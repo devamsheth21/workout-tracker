@@ -21,6 +21,8 @@ const EXERCISE_FIELDS = new Set([
   "target",
   "cue",
   "beginner",
+  "steps",
+  "avoid",
   "alt",
 ]);
 const ALT_FIELDS = new Set(["label", "demo_url"]);
@@ -126,6 +128,19 @@ function validateExercise(ex, path, errors) {
   checkString(ex.cue, `${path}.cue`, errors, { max: 200 });
   // Optional beginner starting-weight hint, shown on the exercise card.
   checkString(ex.beginner, `${path}.beginner`, errors, { max: 120 });
+  // Optional How-to advice: 1-6 short steps plus one "avoid" line,
+  // shown in the card's How to expand.
+  if (ex.steps !== undefined && ex.steps !== null) {
+    if (!Array.isArray(ex.steps)) {
+      errors.push({ path: `${path}.steps`, message: "must be an array of strings" });
+    } else {
+      if (ex.steps.length < 1 || ex.steps.length > 6) {
+        errors.push({ path: `${path}.steps`, message: "must have 1-6 steps" });
+      }
+      ex.steps.forEach((step, i) => checkString(step, `${path}.steps[${i}]`, errors, { required: true, max: 200 }));
+    }
+  }
+  checkString(ex.avoid, `${path}.avoid`, errors, { max: 240 });
   // Optional alternate version of the exercise (e.g. smith machine instead
   // of dumbbells), rendered inside the same card under the main demo.
   if (ex.alt !== undefined && ex.alt !== null) {
