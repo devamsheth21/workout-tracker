@@ -1,7 +1,7 @@
 // fakeD1.mjs — minimal in-memory stand-in for Cloudflare D1, implementing
 // exactly the SQL shapes worker.js uses. Used by tests/api.test.mjs only;
 // never shipped to production.
-export function createFakeD1({ legacy = false } = {}) {
+export function createFakeD1({ legacy = false, noFeedback = false } = {}) {
   // legacy: simulate the pre-migration DB (no split_plans table, no
   // users.active_slot column) so the Worker's fallback path is testable.
   const usersByEmail = new Map(); // email -> {id, email, created_at}
@@ -13,6 +13,7 @@ export function createFakeD1({ legacy = false } = {}) {
   const visits = new Set(); // `${user_id}|${date}|${kind}`
   const bodyWeights = new Map(); // `${user_id}|${date}` -> row
   const sets = new Map(); // `${user_id}|${date}|${day_key}|${exercise}|${set_no}` -> row
+  const feedback = new Map(); // id -> {id, user_id, email, category, message, status, created_at}
 
   const norm = (sql) => sql.replace(/\s+/g, " ").trim();
 
@@ -216,6 +217,24 @@ export function createFakeD1({ legacy = false } = {}) {
             last_active: lastActive(u.id),
           }));
       }
+      // --- feedback queue (worker.js feedback handlers) ---
+      if (q.startsWith("SELECT id FROM feedback")) {
+        if (noFeedback) throw new Error("no such table: feedback");
+        return [...feedback.values()].slice(0, 1).map((r) => ({ id: r.id }));
+      }
+      if (q.startsWith("SELECT COUNT(*) AS n FROM feedback")) {
+        if (noFeedback) throw new Error("no such table: feedback");
+        const [uid, since] = args;
+        return [{ n: [...feedback.values()].filter((r) => r.user_id === uid && r.created_at > since).length }];
+      }
+      if (q.startsWith("SELECT id, email, category, message, status, created_at FROM feedback")) {
+        if (noFeedback) throw new Error("no such table: feedback");
+        return [...feedback.values()]
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, 200)
+          .map(({ id, email, category, message, status, created_at }) =>
+            ({ id, email, category, message, status, created_at }));
+      }
       throw new Error("fakeD1: unhandled SELECT: " + q);
     }
 
@@ -311,6 +330,19 @@ export function createFakeD1({ legacy = false } = {}) {
       if (q.startsWith("DELETE FROM sets")) {
         const [user_id, date, day_key, exercise, set_no] = args;
         return sets.delete(`${user_id}|${date}|${day_key}|${exercise}|${set_no}`) ? 1 : 0;
+      }
+      if (q.startsWith("INSERT INTO feedback")) {
+        if (noFeedback) throw new Error("no such table: feedback");
+        const [id, user_id, email, category, message, created_at] = args;
+        feedback.set(id, { id, user_id, email, category, message, status: "new", created_at });
+        return 1;
+      }
+      if (q.startsWith("UPDATE feedback SET status")) {
+        if (noFeedback) throw new Error("no such table: feedback");
+        const [status, id] = args;
+        const row = feedback.get(id);
+        if (row) row.status = status;
+        return row ? 1 : 0;
       }
       throw new Error("fakeD1: unhandled mutation: " + q);
     }

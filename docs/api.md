@@ -58,11 +58,19 @@ query is filtered by that `user_id`.**
 | --- | --- | --- | --- |
 | `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, total_activity_days, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive active days (gym or activity) ending today or yesterday. `total_visits` is gym days only. PRs are the max logged weight per exercise. |
 
+## Feedback
+
+| Endpoint | Method | Body | Success | Notes |
+| --- | --- | --- | --- | --- |
+| `/api/me/feedback` | POST | `{ "category": "feature" \| "bug" \| "other", "message": "…" }` | 200 `{ ok: true, id }` | Signed-in users only; the submitter's email is taken from the session, never the body. Message must be 10–1000 chars after trimming (400 `invalid_category` / `message_too_short` / `message_too_long`). Rate-limited to 10 submissions per user per rolling 24h (429 `too_many_requests`). Until the feedback migration is applied, returns 503 `feedback_unavailable` with a "try again shortly" message. |
+
 ## Admin (owner only)
 
 | Endpoint | Method | Success | Notes |
 | --- | --- | --- | --- |
 | `/api/admin/stats` | GET | 200 `{ ok: true, today, totals, new_users, active: { dau, wau, mau }, signups_14d, activity_14d, funnel, plan_split, recent_users }` | Product-wide aggregates for the in-app Admin screen. Requires a session whose email is on the `ADMIN_EMAILS` allowlist (Worker secret, comma-separated, never committed to this public repo; unset = no admins, fail closed). Logged out → 401, non-admin → 403 with no data. "Active" on a day = a visits row OR a sets row that day; DAU/WAU/MAU are unique active users today / last 7 / last 28 days (UTC). `signups_14d` and `activity_14d` are dense 14-day series, oldest first. `recent_users` is the latest 20 signups with plan name and last active date. |
+| `/api/admin/feedback` | GET | 200 `{ ok: true, available, new_count, feedback: [{ id, email, category, message, status, created_at }] }` | The feedback queue, newest first (latest 200). Same `ADMIN_EMAILS` gating as stats. Before the feedback migration is applied, `available: false` with an empty list. |
+| `/api/admin/feedback/:id/status` | POST | 200 `{ ok: true, id, status }` | Body `{ "status": "new" \| "done" \| "dismissed" }` — triage a queue item (reopen = back to `new`). Bad status → 400 `invalid_status`; unknown id → 404 `not_found`; pre-migration → 503 `feedback_unavailable`. |
 
 ## Errors
 

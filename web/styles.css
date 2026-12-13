@@ -583,3 +583,20 @@ textarea#import-text { min-height: 150px; font-family: ui-monospace, monospace; 
 /* How-to sits at the top of the tracker now; keep it one quiet line closed. */
 #view-tracker .guide { margin-top: 4px; padding: 10px 15px; }
 #view-tracker .guide summary { font-size: 1rem; }
+
+/* ---------- feedback ---------- */
+.reset-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+#feedback-form select { margin-bottom: 2px; }
+#feedback-message { resize: vertical; min-height: 120px; line-height: 1.5; }
+.feedback-count { text-align: right; font-size: .72rem; color: var(--faint); margin: 4px 0 10px; font-weight: 600; }
+.fb-item { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.fb-item:last-child { border-bottom: 0; }
+.fb-item.fb-done, .fb-item.fb-dismissed { opacity: .55; }
+.fb-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.fb-cat { font-size: .72rem; font-weight: 800; color: var(--ember2); background: rgba(255,90,44,.12); border: 1px solid rgba(255,90,44,.3); border-radius: 999px; padding: 3px 9px; }
+.fb-status { font-size: .66rem; font-weight: 800; text-transform: uppercase; letter-spacing: .1em; color: var(--amber); }
+.fb-done .fb-status { color: var(--done); }
+.fb-dismissed .fb-status { color: var(--faint); }
+.fb-meta { font-size: .72rem; color: var(--faint); margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.fb-msg { font-size: .9rem; line-height: 1.5; color: var(--ink); margin: 0 0 10px; overflow-wrap: break-word; white-space: pre-wrap; }
+.fb-actions { display: flex; gap: 8px; }

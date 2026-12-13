@@ -45,6 +45,9 @@ make your own.
   lets you edit any of your 5/4/3/2-day splits (or reset one to its
   default starter), or build by hand — your logged history stays
   either way.
+- **Ask for what you want.** Tap **Feedback** at the bottom of the
+  tracker to request a feature or report a bug — it lands in a queue
+  that's actually read and triaged.
 - **See the muscles.** Each exercise shows a simple diagram of the
   muscles it trains, plus a video demo thumbnail you tap to play.
 

@@ -111,6 +111,7 @@
         <li><b>Watch the demo</b> before a new movement, and tap <b>How to</b> on any exercise for step-by-step form advice and the mistake to avoid. Start at the light end of the beginner range until the form feels solid.</li>
         <li><b>Log non-gym days</b> (run, sport, hike) on the Progress calendar — tap a day to mark it gym or activity. They count toward your streak too.</li>
         <li><b>Tap the floating ball</b> to check Progress: your calendar, sessions per week, lift charts, body-weight trend, and a copy-for-coach summary you can paste into any AI or send to a coach. On Progress, tap the ball again to jump back to training — and you can drag it out of the way while you scroll.</li>
+        <li><b>Want something changed?</b> Tap <b>Feedback</b> at the bottom of this page — feature requests and bugs go straight into the queue.</li>
         <li><b>Switch splits with the 5/4/3/2 toggle</b> up top — each split keeps its own saved plan, so a busy-week 3-day never overwrites your 5-day. <b>Change your plan</b> in Edit my plan: import a plan from any AI at the top, or build and edit the current split by hand below. Your logged history stays either way.</li>
       </ol>
     </details>
@@ -126,7 +127,10 @@
         <li><b>Form first:</b> the last two reps should be hard, not ugly. If form breaks, the weight is too heavy today.</li>
       </ul>
     </div>
-    <p class="reset-row"><button class="btn ghost" id="edit-plan-btn" type="button">Edit my plan</button></p>
+    <p class="reset-row">
+      <button class="btn ghost" id="edit-plan-btn" type="button">Edit my plan</button>
+      <button class="btn ghost" id="feedback-btn" type="button">💡 Feedback</button>
+    </p>
   </section>
 
   <!-- Progress: streak chips, logging calendar, weekly sessions, lifts, body weight -->
@@ -203,6 +207,38 @@
       <p>
         <button class="btn primary" id="ed-save" type="button">Save plan — review first</button>
         <button class="btn ghost" id="ed-cancel" type="button">Cancel</button>
+      </p>
+    </div>
+  </section>
+
+  <!-- Feedback / feature requests -->
+  <section id="view-feedback" class="hidden" aria-label="Send feedback">
+    <div class="sheet-head">
+      <h2 class="disp">Feedback</h2>
+      <button class="btn small ghost" id="feedback-back" type="button">← Back to workout</button>
+    </div>
+    <div class="card" id="feedback-form-card">
+      <p class="small">Request a feature, report a bug, or tell us anything else. It goes into a queue the FORGE team triages — no need to add your email, we know it's you.</p>
+      <form id="feedback-form">
+        <label class="small" for="feedback-category">Type</label>
+        <select id="feedback-category">
+          <option value="feature">💡 Feature request</option>
+          <option value="bug">🐛 Bug</option>
+          <option value="other">💬 Other</option>
+        </select>
+        <label class="small" for="feedback-message" style="display:block;margin-top:12px">Your feedback</label>
+        <textarea id="feedback-message" rows="6" maxlength="1000" placeholder="What would make FORGE better for you?"></textarea>
+        <p class="feedback-count"><span id="feedback-count">0</span> / 1000</p>
+        <p id="feedback-error" class="field-error hidden"></p>
+        <p><button class="btn primary" type="submit" id="feedback-submit">Send feedback</button></p>
+      </form>
+    </div>
+    <div class="card hidden" id="feedback-done-card">
+      <h3>Thanks — it's in the queue ✓</h3>
+      <p class="small">We read every one. If it ships, you'll see it in the app.</p>
+      <p>
+        <button class="btn ghost" id="feedback-again" type="button">Send another</button>
+        <button class="btn primary" id="feedback-done-back" type="button">Back to workout</button>
       </p>
     </div>
   </section>

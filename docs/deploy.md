@@ -139,6 +139,13 @@ npx wrangler d1 execute workout-tracker --remote --file=docs/migration-2026-12-1
   lands, so the brief window is safe; toggling splits just isn't
   persistent per slot until then. The legacy `plans` table is kept as a
   mirror of the active slot.
+- `migration-2026-12-12-feedback.sql` — feedback / feature-request
+  queue: creates the `feedback` table. **Apply right after deploying
+  the matching Worker.** The Worker feature-detects the table and
+  degrades cleanly until the migration lands (submissions return 503
+  `feedback_unavailable`, the admin queue reads empty).
+- Rollback (feedback): redeploy the previous Worker; the `feedback`
+  table can be left in place or dropped later.
 - Rollback (split slots): redeploy the previous Worker — it reads the
   `plans` mirror, which is kept current on every save and slot switch.
   `split_plans` and `users.active_slot` can be left in place.

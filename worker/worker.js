@@ -21,6 +21,7 @@
 import { validatePlan } from "./validatePlan.js";
 import { isAdminEmail, dayStr, fillDaySeries, funnelSteps } from "./adminStats.js";
 import { SLOTS, isValidSlot, slotForPlanName, normalizeSlot } from "./slots.js";
+import { validateFeedback, feedbackRateLimited, isValidFeedbackStatus } from "./feedback.js";
 
 const SESSION_COOKIE = "session";
 const SESSION_TTL_SECONDS = 90 * 24 * 60 * 60; // 90 days, sliding
@@ -733,6 +734,103 @@ async function handleAdminStats(_request, env, user) {
   });
 }
 
+
+// ---------- feedback / feature-request queue ----------
+// Signed-in users submit feedback; the owner triages it in the Admin
+// screen. The feedback table arrives via
+// docs/migration-2026-12-12-feedback.sql. Until it is applied the
+// endpoints degrade cleanly: submit/status return 503
+// feedback_unavailable ("try again shortly"), the admin list is empty.
+const feedbackSupportCache = new WeakMap(); // per-DB, so tests can vary it
+async function feedbackSupported(env) {
+  if (feedbackSupportCache.has(env.DB)) return feedbackSupportCache.get(env.DB);
+  let supported;
+  try {
+    await env.DB.prepare("SELECT id FROM feedback LIMIT 1").first();
+    supported = true;
+  } catch {
+    supported = false;
+  }
+  // Only cache the positive: once the migration lands, a live isolate
+  // must notice without waiting to be recycled.
+  if (supported) feedbackSupportCache.set(env.DB, true);
+  return supported;
+}
+
+function feedbackUnavailable() {
+  return err(503, "feedback_unavailable", {
+    message: "Feedback is being set up — please try again shortly.",
+  });
+}
+
+async function handlePostFeedback(request, env, user) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  const v = validateFeedback(body);
+  if (!v.ok) return err(400, v.error);
+  if (!(await feedbackSupported(env))) return feedbackUnavailable();
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const countRow = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > ?",
+  )
+    .bind(user.id, dayAgo)
+    .first();
+  if (feedbackRateLimited(countRow?.n)) {
+    return err(429, "too_many_requests", { retry_after_seconds: 86400 });
+  }
+  const id = randomId();
+  await env.DB.prepare(
+    "INSERT INTO feedback (id, user_id, email, category, message, status, created_at) VALUES (?, ?, ?, ?, ?, 'new', ?)",
+  )
+    .bind(id, user.id, user.email, v.category, v.message, nowIso())
+    .run();
+  return json({ ok: true, id });
+}
+
+async function handleAdminFeedback(_request, env, user) {
+  if (!isAdminEmail(env, user.email)) return err(403, "forbidden");
+  if (!(await feedbackSupported(env))) {
+    return json({ ok: true, available: false, new_count: 0, feedback: [] });
+  }
+  const { results } = await env.DB.prepare(
+    "SELECT id, email, category, message, status, created_at FROM feedback ORDER BY created_at DESC LIMIT 200",
+  ).all();
+  return json({
+    ok: true,
+    available: true,
+    new_count: results.filter((r) => r.status === "new").length,
+    feedback: results.map((r) => ({
+      id: r.id,
+      email: r.email,
+      category: r.category,
+      message: r.message,
+      status: r.status,
+      created_at: r.created_at,
+    })),
+  });
+}
+
+async function handleAdminFeedbackStatus(request, env, user, id) {
+  if (!isAdminEmail(env, user.email)) return err(403, "forbidden");
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return err(400, "invalid_json");
+  }
+  if (!isValidFeedbackStatus(body?.status)) return err(400, "invalid_status");
+  if (!(await feedbackSupported(env))) return feedbackUnavailable();
+  const res = await env.DB.prepare("UPDATE feedback SET status = ? WHERE id = ?")
+    .bind(body.status, id)
+    .run();
+  if (!res.meta?.changes) return err(404, "not_found");
+  return json({ ok: true, id, status: body.status });
+}
+
 export default {
   async fetch(request, env, _ctx) {
     try {
@@ -769,6 +867,11 @@ export default {
       else if (path === "/api/me/body-weight" && request.method === "DELETE") response = await handleDeleteBodyWeight(request, env, user);
       else if (path === "/api/me/stats" && request.method === "GET") response = await handleStats(request, env, user);
       else if (path === "/api/admin/stats" && request.method === "GET") response = await handleAdminStats(request, env, user);
+      else if (path === "/api/me/feedback" && request.method === "POST") response = await handlePostFeedback(request, env, user);
+      else if (path === "/api/admin/feedback" && request.method === "GET") response = await handleAdminFeedback(request, env, user);
+      else if (/^\/api\/admin\/feedback\/[^/]+\/status$/.test(path) && request.method === "POST") {
+        response = await handleAdminFeedbackStatus(request, env, user, decodeURIComponent(path.split("/")[4]));
+      }
       else response = err(404, "not_found");
       return maybeRenewSession(request, env, user, response);
     } catch (e) {

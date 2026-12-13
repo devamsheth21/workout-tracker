@@ -96,7 +96,7 @@ function prettyDate(dateStr) {
 
 // ---------- shell ----------
 function showOnly(id) {
-  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin"]) {
+  for (const v of ["view-login", "view-setup", "view-tracker", "view-progress", "view-editor", "view-preview", "view-admin", "view-feedback"]) {
     $(v).classList.toggle("hidden", v !== id);
   }
   // Floating ball: tracker (tap = Progress) and Progress (tap = back to
@@ -1594,7 +1594,117 @@ async function renderAdmin() {
           `${u.last_active ? `active ${shortDay(u.last_active)}` : "not active yet"}</div></div>`).join("")
       : `<p class="small">No users yet.</p>`) + `</div>`;
 
+  html += `<div id="admin-feedback"><div class="p-h">Feedback queue</div><div class="card adm-panel"><p class="small">Loading feedback…</p></div></div>`;
   body.innerHTML = html;
+  renderAdminFeedback($("admin-feedback"));
+}
+
+// ---------- feedback / feature-request queue ----------
+// Signed-in users submit from the tracker footer; the server knows their
+// email from the session. The owner triages in the Admin screen below.
+function openFeedback() {
+  $("feedback-form-card").classList.remove("hidden");
+  $("feedback-done-card").classList.add("hidden");
+  $("feedback-error").classList.add("hidden");
+  showOnly("view-feedback");
+}
+function feedbackError(msg) {
+  const e = $("feedback-error");
+  e.textContent = msg;
+  e.classList.remove("hidden");
+}
+$("feedback-btn").addEventListener("click", openFeedback);
+$("feedback-back").addEventListener("click", () => { showOnly("view-tracker"); renderTracker(false); });
+$("feedback-done-back").addEventListener("click", () => { showOnly("view-tracker"); renderTracker(false); });
+$("feedback-again").addEventListener("click", () => {
+  $("feedback-message").value = "";
+  $("feedback-count").textContent = "0";
+  openFeedback();
+});
+$("feedback-message").addEventListener("input", (e) => {
+  $("feedback-count").textContent = String(e.target.value.length);
+});
+$("feedback-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const message = $("feedback-message").value.trim();
+  if (message.length < 10) {
+    feedbackError("Give us a little more detail — at least 10 characters.");
+    return;
+  }
+  const btn = $("feedback-submit");
+  btn.disabled = true;
+  btn.textContent = "Sending…";
+  try {
+    const { status, data } = await api("/api/me/feedback", {
+      method: "POST",
+      body: JSON.stringify({ category: $("feedback-category").value, message }),
+    });
+    if (data && data.ok) {
+      $("feedback-form-card").classList.add("hidden");
+      $("feedback-done-card").classList.remove("hidden");
+      $("feedback-message").value = "";
+      $("feedback-count").textContent = "0";
+    } else if (status === 429) {
+      feedbackError("You've sent a lot of feedback today — thank you! Try again tomorrow.");
+    } else if (status === 503) {
+      feedbackError("Feedback is being set up — please try again shortly.");
+    } else if (data && data.error === "message_too_long") {
+      feedbackError("That's a bit long — keep it under 1000 characters.");
+    } else {
+      feedbackError("Couldn't send that. Check your connection and try again.");
+    }
+  } catch {
+    feedbackError("Couldn't reach the server. Try again.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Send feedback";
+  }
+});
+
+// Admin feedback queue: newest first, status actions per item. All user
+// text is escaped — messages and emails are untrusted input.
+const FEEDBACK_CATEGORY_LABEL = { feature: "💡 Feature", bug: "🐛 Bug", other: "💬 Other" };
+async function renderAdminFeedback(container) {
+  const { data } = await api("/api/admin/feedback");
+  if (!data || !data.ok) {
+    container.innerHTML = `<div class="p-h">Feedback queue</div><div class="card adm-panel"><p class="small">Couldn't load feedback.</p></div>`;
+    return;
+  }
+  let html = `<div class="p-h">Feedback queue${data.new_count ? ` · ${data.new_count} new` : ""}</div><div class="card adm-panel">`;
+  if (!data.available) {
+    html += `<p class="small">Feedback table not migrated yet — apply docs/migration-2026-12-12-feedback.sql.</p>`;
+  } else if (!data.feedback.length) {
+    html += `<p class="small">No feedback yet. Share the app and it'll land here.</p>`;
+  } else {
+    html += data.feedback.map((f) => {
+      const actions = f.status === "new"
+        ? `<button class="btn small" type="button" data-fb-status="done" data-fb-id="${escHtml(f.id)}">Done</button>` +
+          `<button class="btn small ghost" type="button" data-fb-status="dismissed" data-fb-id="${escHtml(f.id)}">Dismiss</button>`
+        : `<button class="btn small ghost" type="button" data-fb-status="new" data-fb-id="${escHtml(f.id)}">Reopen</button>`;
+      return `<div class="fb-item fb-${escHtml(f.status)}">
+        <div class="fb-top">
+          <span class="fb-cat">${escHtml(FEEDBACK_CATEGORY_LABEL[f.category] || f.category)}</span>
+          <span class="fb-status">${escHtml(f.status)}</span>
+          <span class="fb-meta">${escHtml(f.email)} · ${shortDay(f.created_at.slice(0, 10))}</span>
+        </div>
+        <p class="fb-msg">${escHtml(f.message)}</p>
+        <div class="fb-actions">${actions}</div>
+      </div>`;
+    }).join("");
+  }
+  html += `</div>`;
+  container.innerHTML = html;
+  container.querySelectorAll("button[data-fb-status]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      const { data: res } = await api(`/api/admin/feedback/${encodeURIComponent(b.dataset.fbId)}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status: b.dataset.fbStatus }),
+      });
+      if (res && res.ok) renderAdminFeedback(container);
+      else { b.disabled = false; showToast("Couldn't update that item."); }
+    });
+  });
 }
 
 // ---------- plan editor ----------

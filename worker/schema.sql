@@ -97,3 +97,17 @@ CREATE TABLE IF NOT EXISTS split_plans (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, slot)
 );
+
+-- Feedback / feature-request queue. Email is a snapshot at submit time;
+-- status is triage state (new -> done | dismissed, reopen back to new).
+CREATE TABLE IF NOT EXISTS feedback (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  email      TEXT NOT NULL,
+  category   TEXT NOT NULL CHECK (category IN ('feature', 'bug', 'other')),
+  message    TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'done', 'dismissed')),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_feedback_user_created ON feedback(user_id, created_at);
