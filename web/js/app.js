@@ -10,6 +10,7 @@ import { detectPlatform, installSteps, shouldShowInstallHint } from "./install.j
 import { exerciseTickPayloads, countDoneSets, isExerciseDone, prefillWeightLb } from "./tick.js";
 import { howtoFor, stepsToText, parseStepsText } from "./howto.js";
 import { FONT_SCALE_KEY, normalizeFontScale } from "./scale.js";
+import { beginnerHintForUnit } from "./units.js";
 import {
   formatSetsReps,
   formatRest,
@@ -756,10 +757,10 @@ function renderExerciseCard(day, ex, idx) {
   info.append(metrics);
   if (ex.target) info.append(el("div", "ex-target", ex.target));
   if (ex.cue) info.append(el("div", "ex-cue", ex.cue));
-  if (ex.beginner) info.append(el("div", "beg", ex.beginner));
+  if (ex.beginner) info.append(el("div", "beg", beginnerHintForUnit(ex.beginner, unit())));
   const pr = state.stats && state.stats.prs && state.stats.prs[ex.name];
   if (pr) {
-    info.append(el("div", "pr", `PR: ${fmtWeight(pr.weight)} ${unit()} × ${pr.reps ?? "–"} (${pr.date})`));
+    info.append(el("div", "pr", `Best: ${fmtWeight(pr.weight)} ${unit()} × ${pr.reps ?? "–"} (${pr.date})`));
   }
   head.append(info);
   card.append(head);
@@ -1381,7 +1382,7 @@ async function renderProgress() {
       const vals = series.map((p) => lbToDisp(p.weight));
       const last = series[series.length - 1];
       const best = Math.max(...series.map((p) => p.weight));
-      const pr = series.length > 1 && last.weight >= best ? '<span class="pr-badge">PR</span>' : "";
+      const pr = series.length > 1 && last.weight >= best ? '<span class="pr-badge">Best</span>' : "";
       html += `<div class="stat-ex"><div class="stat-name">${name.replace(/&/g, "&amp;").replace(/</g, "&lt;")}${pr}</div>` +
         `<div class="stat-row">${sparkline(vals)}` +
         `<div class="stat-meta">last <b>${fmtWeight(last.weight)}</b>${u} · best ${fmtWeight(best)}${u} · ${series.length}×</div></div></div>`;
@@ -2210,7 +2211,7 @@ function renderPreviewDay(day) {
     info.append(metrics);
     if (ex.target) info.append(el("div", "ex-target", ex.target));
     if (ex.cue) info.append(el("div", "ex-cue", ex.cue));
-    if (ex.beginner) info.append(el("div", "beg", ex.beginner));
+    if (ex.beginner) info.append(el("div", "beg", beginnerHintForUnit(ex.beginner, unit())));
     if (ex.demo_url) {
       const id = youtubeId(ex.demo_url);
       if (id) {
