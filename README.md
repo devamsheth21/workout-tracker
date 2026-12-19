@@ -18,8 +18,10 @@ make your own.
   hints. Flip between splits with the toggle up top — each split keeps
   its own saved plan, so a busy-week 3-day never overwrites your 5-day.
   Using just one split is fine; the others wait as defaults.
-- **Just open the app on gym days.** Opening a workout day logs your
-  visit automatically. Changed your mind? Undo it within 6 seconds.
+- **Just open the app on gym days.** It opens on your next workout day
+  automatically — the day after your last logged session, wrapping back
+  to Day 1 — and opening a workout day logs your visit. Changed your
+  mind? Undo it within 6 seconds.
 - **Tick exercises, detail optional.** One weight box and one big tick per
   exercise; tap "sets" on a card for per-set logging. It feeds your
   personal records, streak, and charts.

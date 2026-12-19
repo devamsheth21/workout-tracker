@@ -631,7 +631,14 @@ async function handleStats(_request, env, user) {
   for (const r of prRows) {
     if (!prs[r.exercise]) prs[r.exercise] = { weight: r.weight, reps: r.reps, date: r.date };
   }
-  return json({ ok: true, streak, total_visits: gymDates.size, total_activity_days: activityDates.size, prs });
+  // Most recent days with done sets, newest first — the client opens the
+  // tracker on the next workout day after the latest one (see nextday.js).
+  const { results: recentDone } = await env.DB.prepare(
+    "SELECT date, day_key FROM sets WHERE user_id = ? AND done = 1 GROUP BY date, day_key ORDER BY date DESC, MAX(updated_at) DESC LIMIT 5",
+  )
+    .bind(user.id)
+    .all();
+  return json({ ok: true, streak, total_visits: gymDates.size, total_activity_days: activityDates.size, prs, recent_done_days: recentDone });
 }
 
 // Admin stats: product-wide aggregates for the owner only. Gated by the

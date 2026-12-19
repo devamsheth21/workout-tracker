@@ -56,7 +56,7 @@ query is filtered by that `user_id`.**
 
 | Endpoint | Method | Success | Notes |
 | --- | --- | --- | --- |
-| `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, total_activity_days, prs: { "<exercise>": { weight, reps, date } } }` | Streak counts consecutive active days (gym or activity) ending today or yesterday. `total_visits` is gym days only. PRs are the max logged weight per exercise. |
+| `/api/me/stats` | GET | 200 `{ ok: true, streak, total_visits, total_activity_days, prs: { "<exercise>": { weight, reps, date } }, recent_done_days: [{ date, day_key }] }` | Streak counts consecutive active days (gym or activity) ending today or yesterday. `total_visits` is gym days only. PRs are the max logged weight per exercise. `recent_done_days` lists the latest days with done sets, newest first; the client uses it to open on the next workout day. |
 
 ## Feedback
 

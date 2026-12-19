@@ -11,6 +11,7 @@ import { exerciseTickPayloads, countDoneSets, isExerciseDone, prefillWeightLb } 
 import { howtoFor, stepsToText, parseStepsText } from "./howto.js";
 import { FONT_SCALE_KEY, normalizeFontScale } from "./scale.js";
 import { beginnerHintForUnit } from "./units.js";
+import { initialDayKey } from "./nextday.js";
 import {
   formatSetsReps,
   formatRest,
@@ -38,6 +39,7 @@ const state = {
   slots: [], // [{slot, name, has_plan}] from the server
   visits: new Map(), // date -> Set of kinds ("gym" | "activity")
   stats: null,
+  recentDoneDays: [], // [{date, day_key}] newest first, from /api/me/stats
   dayKey: null,
   todaySets: new Map(), // "exercise|set_no" -> {weight, reps, done}
   editor: null,
@@ -278,15 +280,16 @@ async function loadPlanAndProgress() {
     state.slots = planRes.data.slots || [];
   }
   state.stats = statsRes.data && statsRes.data.ok ? statsRes.data : null;
+  state.recentDoneDays = (state.stats && state.stats.recent_done_days) || [];
   state.visits = new Map();
   await fetchVisits(addDays(todayLocal(), -120), todayLocal());
   if (!state.plan) {
     showOnly("view-setup");
     return;
   }
-  if (!state.dayKey || !state.plan.days.some((d) => d.key === state.dayKey)) {
-    state.dayKey = state.plan.days[0].key;
-  }
+  // Open on the next workout day after the last logged one (or resume
+  // today if sets are already logged today) — never just Day 1.
+  state.dayKey = initialDayKey(state.plan.days, todayLocal(), state.recentDoneDays);
   renderTracker(true);
   showOnly("view-tracker");
 }
@@ -400,7 +403,7 @@ async function switchSlot(slot) {
     state.slot = slot;
     state.plan = plan;
     state.slots = data.slots || state.slots;
-    state.dayKey = plan.days[0].key;
+    state.dayKey = initialDayKey(plan.days, todayLocal(), state.recentDoneDays);
     state.progressCache = null;
     renderTracker(true);
     showToast(`Switched to ${plan.name}.`);

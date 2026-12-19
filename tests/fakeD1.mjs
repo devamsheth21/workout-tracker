@@ -88,6 +88,19 @@ export function createFakeD1({ legacy = false, noFeedback = false } = {}) {
           .slice(0, 100)
           .map(({ date, day_key, set_no, weight, reps, done }) => ({ date, day_key, set_no, weight, reps, done }));
       }
+      if (q.startsWith("SELECT date, day_key FROM sets WHERE user_id = ? AND done = 1")) {
+        const [uid] = args;
+        const seen = new Map();
+        for (const s of sets.values()) {
+          if (s.user_id !== uid || s.done !== 1) continue;
+          const k = `${s.date}|${s.day_key}`;
+          if (!seen.has(k) || (s.updated_at || "") > (seen.get(k).updated_at || "")) seen.set(k, s);
+        }
+        return [...seen.values()]
+          .sort((a, b) => b.date.localeCompare(a.date) || (b.updated_at || "").localeCompare(a.updated_at || ""))
+          .slice(0, 5)
+          .map(({ date, day_key }) => ({ date, day_key }));
+      }
       if (q.startsWith("SELECT exercise, weight, reps, date FROM sets")) {
         const [uid] = args;
         return [...sets.values()]

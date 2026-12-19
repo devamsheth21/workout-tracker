@@ -138,6 +138,7 @@ test("visits: idempotent log + undo; sets: upsert + retract; stats", async () =>
   assert.equal(stats.data.streak, 1);
   assert.equal(stats.data.total_visits, 1);
   assert.equal(stats.data.prs["Bench Press (rig bar + bench)"].weight, 42.5);
+  assert.deepEqual(stats.data.recent_done_days, [{ date: TODAY, day_key: "d1" }], "latest done-set day for next-day opening");
   const del = await call(e, "/api/me/sets", {
     method: "DELETE",
     cookie,
